@@ -1,0 +1,193 @@
+/** Dots and Boxes: pen-on-paper canvas UI. */
+import { PaperCanvas, progress } from '../../paper/canvas';
+import { PENCIL, penColor, penDot, penHatch, penLine, penSoft, penText } from '../../paper/pen';
+import type { GameUI, Seat, UICtx } from '../types';
+import { lineDots, lineCount, type DBAction, type DBSettings, type DBView } from './engine';
+
+const DRAW_MS = 220;
+const HATCH_MS = 380;
+
+export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
+  let view: DBView | null = null;
+  let viewer: Seat | null = null;
+  let canAct = false;
+  let hover = -1;
+  /** Local time each line / box appeared (for the pen animation). */
+  const lineAt = new Map<number, number>();
+  const boxAt = new Map<number, number>();
+  /** Local countdown for the turn timer: restarts whenever `moves` changes. */
+  let turnSeenAt = performance.now();
+  let lastMoves = -1;
+  let timerRaf = 0;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'db-wrap';
+  wrap.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
+  ctx.mount.append(wrap);
+
+  /** Board geometry for the current canvas size. */
+  const layout = (w: number, h: number, v: DBView) => {
+    const pad = Math.max(22, Math.min(w, h) * 0.06);
+    const cell = Math.min((w - pad * 2) / v.cols, (h - pad * 2 - 18) / v.rows);
+    const ox = (w - cell * v.cols) / 2;
+    const oy = (h - 18 - cell * v.rows) / 2;
+    return { cell, ox, oy };
+  };
+
+  const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
+    const v = view;
+    if (!v) return;
+    const { cell, ox, oy } = layout(w, h, v);
+    const X = (x: number) => ox + x * cell;
+    const Y = (y: number) => oy + y * cell;
+    const lw = Math.max(2, Math.min(4.5, cell * 0.07));
+
+    // Claimed boxes: scribble shading + owner's initial.
+    for (let b = 0; b < v.boxes.length; b++) {
+      const o = v.boxes[b]!;
+      if (o < 0) continue;
+      const r = Math.floor(b / v.cols);
+      const c = b % v.cols;
+      const p = progress(now, boxAt.get(b) ?? 0, HATCH_MS);
+      penHatch(g, X(c), Y(r), cell, cell, { color: penColor(o), seed: b, density: Math.max(5, cell / 7), progress: p, alpha: 0.45 });
+      if (p > 0.6) {
+        const name = ctx.players[o]?.name ?? '?';
+        penText(g, name.slice(0, 1).toUpperCase(), X(c) + cell / 2, Y(r) + cell / 2, { size: cell * 0.5, color: penColor(o), seed: b, alpha: Math.min(1, (p - 0.6) * 2.5) });
+      }
+    }
+
+    // Hover preview.
+    if (canAct && viewer !== null && hover >= 0 && v.lines[hover] === -1) {
+      const d = lineDots(v.cols, v.rows, hover);
+      penLine(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(viewer), width: lw, alpha: 0.35, seed: hover });
+    }
+
+    // Drawn lines.
+    for (let l = 0; l < v.lines.length; l++) {
+      const o = v.lines[l]!;
+      if (o < 0) continue;
+      const d = lineDots(v.cols, v.rows, l);
+      const p = progress(now, lineAt.get(l) ?? 0, DRAW_MS);
+      penLine(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(o), width: lw, seed: l, progress: p });
+    }
+    // Circle the last line lightly so you can see what just happened.
+    if (v.last >= 0) {
+      const d = lineDots(v.cols, v.rows, v.last);
+      const mx = (X(d.x1) + X(d.x2)) / 2;
+      const my = (Y(d.y1) + Y(d.y2)) / 2;
+      g.save();
+      g.strokeStyle = penSoft(v.lines[v.last]!);
+      g.lineWidth = lw * 2.6;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(X(d.x1) + (mx - X(d.x1)) * 0.3, Y(d.y1) + (my - Y(d.y1)) * 0.3);
+      g.lineTo(X(d.x2) - (X(d.x2) - mx) * 0.3, Y(d.y2) - (Y(d.y2) - my) * 0.3);
+      g.stroke();
+      g.restore();
+    }
+
+    // Dots on top.
+    const dr = Math.max(2.6, Math.min(5.5, cell * 0.075));
+    for (let y = 0; y <= v.rows; y++) for (let x = 0; x <= v.cols; x++) penDot(g, X(x), Y(y), dr, PENCIL);
+
+    // Turn timer: a pencil bar under the board.
+    if (v.turnMs > 0 && v.boxes.some((o) => o < 0)) {
+      const left = Math.max(0, 1 - (performance.now() - turnSeenAt) / v.turnMs);
+      const bw = cell * v.cols;
+      const by = Y(v.rows) + 16;
+      penLine(g, ox, by, ox + bw, by, { color: 'rgba(59,59,59,.18)', width: 4, wobble: 0 });
+      if (left > 0) penLine(g, ox, by, ox + bw * left, by, { color: penColor(v.turn), width: 4, wobble: 0, alpha: left < 0.25 ? 0.9 : 0.6 });
+    }
+  };
+
+  const pc = new PaperCanvas(wrap, draw);
+
+  /** Nearest free line to a point, if close enough. */
+  const hit = (px: number, py: number): number => {
+    const v = view;
+    if (!v) return -1;
+    const { cell, ox, oy } = layout(pc.w, pc.h, v);
+    let best = -1;
+    let bestD = cell * 0.42;
+    for (let l = 0; l < lineCount(v.cols, v.rows); l++) {
+      if (v.lines[l] !== -1) continue;
+      const d = lineDots(v.cols, v.rows, l);
+      const mx = ox + ((d.x1 + d.x2) / 2) * cell;
+      const my = oy + ((d.y1 + d.y2) / 2) * cell;
+      // Distance measured more loosely along the line than across it.
+      const horiz = d.y1 === d.y2;
+      const dx = (px - mx) / (horiz ? 1.25 : 1);
+      const dy = (py - my) / (horiz ? 1 : 1.25);
+      const dist = Math.hypot(dx, dy);
+      if (dist < bestD) {
+        bestD = dist;
+        best = l;
+      }
+    }
+    return best;
+  };
+
+  const onMove = (e: PointerEvent) => {
+    if (e.pointerType !== 'mouse') return;
+    const p = pc.point(e);
+    const l = canAct ? hit(p.x, p.y) : -1;
+    if (l !== hover) {
+      hover = l;
+      pc.canvas.style.cursor = l >= 0 ? 'pointer' : 'default';
+      pc.redraw();
+    }
+  };
+  const onLeave = () => {
+    hover = -1;
+    pc.redraw();
+  };
+  const onDown = (e: PointerEvent) => {
+    if (!canAct || !view) return;
+    const p = pc.point(e);
+    const l = hit(p.x, p.y);
+    if (l < 0) return;
+    hover = -1;
+    ctx.act({ line: l });
+  };
+  pc.canvas.addEventListener('pointermove', onMove);
+  pc.canvas.addEventListener('pointerleave', onLeave);
+  pc.canvas.addEventListener('pointerdown', onDown);
+
+  const timerLoop = () => {
+    timerRaf = 0;
+    if (!view || view.turnMs <= 0 || view.boxes.every((o) => o >= 0)) return;
+    pc.redraw();
+    timerRaf = requestAnimationFrame(timerLoop);
+  };
+
+  return {
+    update(v, who, act) {
+      const prev = view;
+      const now = performance.now();
+      const fresh = !prev || prev.cols !== v.cols || prev.rows !== v.rows || v.moves < prev.moves;
+      if (fresh) {
+        lineAt.clear();
+        boxAt.clear();
+      }
+      // Animate lines/boxes that are new since the last view (skip animation on the first paint).
+      for (let l = 0; l < v.lines.length; l++) if (v.lines[l]! >= 0 && !lineAt.has(l)) lineAt.set(l, fresh ? 0 : now);
+      for (let b = 0; b < v.boxes.length; b++) if (v.boxes[b]! >= 0 && !boxAt.has(b)) boxAt.set(b, fresh ? 0 : now + DRAW_MS * 0.6);
+      if (!fresh && prev && v.moves > prev.moves) ctx.sound(v.lastBoxes.length > 0 ? 'claim' : 'pen');
+      if (v.moves !== lastMoves) {
+        lastMoves = v.moves;
+        turnSeenAt = now;
+      }
+      view = v;
+      viewer = who;
+      canAct = act;
+      if (!act) hover = -1;
+      pc.animate(DRAW_MS + HATCH_MS + 120);
+      if (v.turnMs > 0 && !timerRaf) timerRaf = requestAnimationFrame(timerLoop);
+    },
+    destroy() {
+      cancelAnimationFrame(timerRaf);
+      pc.destroy();
+      wrap.remove();
+    },
+  };
+}
