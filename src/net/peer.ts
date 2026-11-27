@@ -1,7 +1,7 @@
 import Peer, { DataConnection, MediaConnection } from 'peerjs';
 import { NetError } from './errors';
 import { generateCode, peerIdFor } from './roomCode';
-import type { Transport } from './transport';
+import { withChunking, type Transport } from './transport';
 
 export function toNetError(err: unknown): NetError {
   const type = (err as { type?: string } | null)?.type;
@@ -20,11 +20,16 @@ export function toNetError(err: unknown): NetError {
 
 export const OPEN_TIMEOUT_MS = 12_000;
 
-/** Wrap a PeerJS data connection as a Transport. */
+/** Wrap a PeerJS data connection as a Transport (with chunking for big messages). */
 function wrapConnection(conn: DataConnection): Transport {
+  return withChunking(wrapRaw(conn));
+}
+
+function wrapRaw(conn: DataConnection): Transport {
   const t: Transport = {
     onMessage: null,
     onClose: null,
+    onError: null,
     send: (data) => conn.send(data),
     close: () => conn.close(),
   };
@@ -36,7 +41,12 @@ function wrapConnection(conn: DataConnection): Transport {
     t.onClose?.();
   };
   conn.on('close', fireClose);
-  conn.on('error', fireClose);
+  // PeerJS reports "message-too-big" as a connection 'error' although the link is fine: do not treat it as a close
+  // (from Coil). withChunking() keeps our messages under the limit anyway.
+  conn.on('error', (err) => {
+    if ((err as { type?: string } | null)?.type === 'message-too-big') t.onError?.(err);
+    else fireClose();
+  });
   // Underlying ICE connection dying does not always emit 'close' promptly.
   const pc = (conn as unknown as { peerConnection?: RTCPeerConnection }).peerConnection;
   pc?.addEventListener('iceconnectionstatechange', () => {

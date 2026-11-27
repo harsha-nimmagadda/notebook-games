@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryHub, type MatchStart } from '../src/net';
+import { createMemoryPair } from '../src/net/transport';
 
 const tick = () => new Promise((r) => setTimeout(r, 5));
 
@@ -60,5 +61,39 @@ describe('net (memory hub)', () => {
     await expect(hub.join(host.code, 'late')).rejects.toThrow(/full/);
     host.close();
     await tick();
+  });
+
+  it('delivers views far above the 16 KB PeerJS JSON limit (chunking)', async () => {
+    const hub = createMemoryHub({ pingMs: 50 });
+    const host = await hub.host('H', 'dots-and-boxes', {});
+    const g = await hub.join(host.code, 'G');
+    const got: unknown[] = [];
+    g.onMatchStart = () => undefined;
+    g.onView = (v) => got.push(v);
+    host.startMatch(() => ({ game: 'dots-and-boxes', settings: {}, seat: 1, players: [0, 1].map((i) => ({ seat: i, name: `P${i}`, kind: 'human' as const })), view: {}, match: 0 }));
+    const big = { trail: Array.from({ length: 6000 }, (_, i) => [i, i * 2, 'ünïcode']) };
+    expect(JSON.stringify(big).length).toBeGreaterThan(50_000);
+    host.sendViews(() => big);
+    host.sendViews(() => ({ small: true }));
+    await tick();
+    expect(got).toEqual([big, { small: true }]);
+    host.close();
+    await tick();
+  });
+
+  it('a too-big raw message errors but keeps the link open', async () => {
+    const [a, b] = createMemoryPair({ raw: true });
+    const errs: unknown[] = [];
+    const rx: unknown[] = [];
+    let closed = false;
+    a.onError = (e) => errs.push(e);
+    b.onMessage = (m) => rx.push(m);
+    b.onClose = () => (closed = true);
+    a.send({ s: 'x'.repeat(20_000) });
+    a.send({ ok: 1 });
+    await tick();
+    expect(errs).toHaveLength(1);
+    expect(rx).toEqual([{ ok: 1 }]);
+    expect(closed).toBe(false);
   });
 });

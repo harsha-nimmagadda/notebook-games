@@ -3,8 +3,8 @@ import { BOT_LEVELS, MAX_SLOTS, type BotLevel, type ChatLine, type Lobby, type L
 export const PROTOCOL_VERSION = 1;
 export const MAX_CHAT_LENGTH = 300;
 export const MAX_NAME_LENGTH = 20;
-/** Rough cap on any opaque game payload (bytes of JSON). Hangman words, NPAT answers etc. are far below this. */
-export const MAX_PAYLOAD = 64_000;
+/** Cap on any opaque game payload (chars of JSON). The transport chunks big messages, so this is a sanity limit only. Keep views small anyway: they are sent after every move. */
+export const MAX_PAYLOAD = 200_000;
 
 /** Guest -> host. */
 export type ToHost =
