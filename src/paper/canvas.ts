@@ -5,8 +5,18 @@
  *   pc.canvas.addEventListener('pointerdown', (e) => { const p = pc.point(e); ... });
  *   pc.redraw();          // after a state change
  *   pc.animate(400);      // redraw every frame for 400 ms (pen-stroke animations)
+ *
+ * Performance (from Coil 6bda386): DPR is capped at 2; the size comes from the ResizeObserver (no layout reads
+ * per frame); anything that rarely changes (grid paper, track outlines, board lines) belongs in the optional
+ * static layer, which is baked into an offscreen canvas and only redrawn on resize or invalidateStatic().
+ * Add `?debug` to the URL for an fps / draw-time overlay.
  */
+import { PerfMeter } from './perf';
+
 export type DrawFn = (ctx: CanvasRenderingContext2D, w: number, h: number, now: number) => void;
+export type StaticFn = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+
+export const MAX_DPR = 2;
 
 export class PaperCanvas {
   readonly canvas: HTMLCanvasElement;
@@ -19,10 +29,16 @@ export class PaperCanvas {
   private raf = 0;
   private animUntil = 0;
   private destroyed = false;
+  private dpr = 1;
+  private staticCanvas: HTMLCanvasElement | null = null;
+  private staticDirty = true;
+  private perf: PerfMeter;
 
+  /** `drawStatic`: optional background layer, cached until resize or invalidateStatic(). */
   constructor(
     parent: HTMLElement,
     private draw: DrawFn,
+    private drawStatic?: StaticFn,
   ) {
     this.box = document.createElement('div');
     this.box.className = 'paper-box';
@@ -33,17 +49,23 @@ export class PaperCanvas {
     parent.append(this.box);
     this.ctx = this.canvas.getContext('2d')!;
     if (typeof ResizeObserver !== 'undefined') {
-      this.ro = new ResizeObserver(() => this.resize());
+      this.ro = new ResizeObserver((entries) => {
+        const r = entries[entries.length - 1]?.contentRect;
+        if (r) this.resize(r.width, r.height);
+      });
       this.ro.observe(this.box);
     }
-    this.resize();
+    this.perf = new PerfMeter(document.body);
+    const r = this.box.getBoundingClientRect();
+    this.resize(r.width, r.height);
   }
 
-  private resize(): void {
-    const r = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    this.w = Math.max(1, r.width);
-    this.h = Math.max(1, r.height);
+  private resize(cssW: number, cssH: number): void {
+    const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    this.dpr = dpr;
+    this.w = Math.max(1, cssW);
+    this.h = Math.max(1, cssH);
+    this.staticDirty = true;
     const pw = Math.round(this.w * dpr);
     const ph = Math.round(this.h * dpr);
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
@@ -60,10 +82,35 @@ export class PaperCanvas {
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
+  /** Redraw the static layer on the next frame (e.g. after the track or board size changed). */
+  invalidateStatic(): void {
+    this.staticDirty = true;
+    this.redraw();
+  }
+
+  private paintStatic(): void {
+    if (!this.drawStatic) return;
+    if (this.staticDirty || !this.staticCanvas) {
+      const c = this.staticCanvas ?? document.createElement('canvas');
+      c.width = this.canvas.width;
+      c.height = this.canvas.height;
+      const g = c.getContext('2d')!;
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      g.clearRect(0, 0, this.w, this.h);
+      this.drawStatic(g, this.w, this.h);
+      this.staticCanvas = c;
+      this.staticDirty = false;
+    }
+    this.ctx.drawImage(this.staticCanvas, 0, 0, this.w, this.h);
+  }
+
   private paint(now: number): void {
     if (this.destroyed) return;
+    const t0 = performance.now();
     this.ctx.clearRect(0, 0, this.w, this.h);
+    this.paintStatic();
     this.draw(this.ctx, this.w, this.h, now);
+    this.perf.frame(now, performance.now() - t0);
   }
 
   redraw(): void {
@@ -87,6 +134,8 @@ export class PaperCanvas {
     this.destroyed = true;
     cancelAnimationFrame(this.raf);
     this.ro?.disconnect();
+    this.perf.dispose();
+    this.staticCanvas = null;
     this.box.remove();
   }
 }

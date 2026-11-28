@@ -79,3 +79,18 @@ answers) work the same way: `toAct` lists every seat still to act and the curtai
     truly cannot be built otherwise. If you must, keep the change small and generic and say so in your report.
     Game-specific CSS goes in the game folder (inject a `<style>` from `createUI`, or style inline).
 11. `npm test` and `npm run build` must pass. Check the game in the browser: vs computer, pass & play, and the results screen.
+
+## Performance rules (from Coil; keep these when adding art)
+
+Budget: a mid-range phone must hold 60 fps while animating. Check with `?debug` in the URL (fps, worst frame gap, draw time).
+
+- **Static layer**: anything that rarely changes (graph paper, board grid, track outlines, notebook desk) goes in the
+  `drawStatic` callback of `new PaperCanvas(parent, draw, drawStatic)`. It is baked into an offscreen canvas and only
+  redrawn on resize or `pc.invalidateStatic()`. Per-frame `draw` should only paint what moves or changes.
+- **Pixels**: DPR is capped at 2 (`MAX_DPR` in `src/paper/canvas.ts`).
+- **No layout reads in the frame**: the canvas size comes from the ResizeObserver; use `pc.w` / `pc.h`.
+- **Only animate when needed**: call `pc.redraw()` after a change and `pc.animate(ms)` for short pen animations;
+  do not run a permanent requestAnimationFrame loop.
+- **No per-frame `shadowBlur`, `filter` or big gradients**, and no per-frame allocation in hot loops.
+- **Network**: views are sent after every change; keep them small (a few KB). Large ones are chunked by the transport
+  but still cost time on phones.
