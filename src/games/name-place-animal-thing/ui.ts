@@ -288,6 +288,37 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
   let pillEl: HTMLElement | null = null;
   let fillEl: HTMLElement | null = null;
+  /** Layout key of the last full render. While it is unchanged in the writing phase, updates patch the DOM in place
+   *  instead of rebuilding it: removing a focused input closes the phone keyboard (and focus() cannot reopen it). */
+  let lastLayoutKey: string | null = null;
+  let stopBtnRef: HTMLButtonElement | null = null;
+  let submitBtnRef: HTMLButtonElement | null = null;
+
+  const updateButtonStates = () => {
+    const v = view;
+    if (!v) return;
+    const mySeat = viewer ?? (ctx.localSeats.length > 0 ? ctx.localSeats[0]! : 0);
+    if (stopBtnRef) {
+      const allFilled = v.categories.every((c) => (localDraft[c] ?? '').trim().length > 0);
+      stopBtnRef.disabled = !allFilled || v.stopper !== null || !canAct || !!v.submitted[mySeat];
+    }
+    if (submitBtnRef) submitBtnRef.disabled = !canAct || !!v.submitted[mySeat];
+  };
+
+  /** Writing phase, same layout: refresh other players' status, scores and buttons without touching the inputs. */
+  const patchWriting = (v: NPATView) => {
+    for (const el of container.querySelectorAll<HTMLElement>('[data-status-seat]')) {
+      const s = Number(el.dataset.statusSeat);
+      const txt = v.submitted[s] ? '✓ Done' : 'Writing...';
+      if (el.textContent !== txt) el.textContent = txt;
+    }
+    for (const el of container.querySelectorAll<HTMLElement>('[data-score-seat]')) {
+      const txt = String(v.scores[Number(el.dataset.scoreSeat)] ?? 0);
+      if (el.textContent !== txt) el.textContent = txt;
+    }
+    updateButtonStates();
+    updateTimers();
+  };
 
   /** Local countdown description for the current view (all values are remaining-ms counted from when this device saw them). */
   const timerInfo = (v: NPATView): { text: (remainS: number) => string; urgent: (remainS: number) => boolean; totalMs: number; seenAt: number; bar: boolean; danger: boolean } | null => {
@@ -331,6 +362,19 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
   const render = () => {
     if (destroyed || !view) return;
+    {
+      const v = view;
+      const me = viewer ?? (ctx.localSeats.length > 0 ? ctx.localSeats[0]! : 0);
+      const key =
+        v.phase === 'writing'
+          ? ['w', v.roundSeq, me, v.submitted[me] ? 1 : 0, v.categories.join(','), v.n, canAct ? 1 : 0].join('|')
+          : null;
+      if (key !== null && key === lastLayoutKey && container.firstChild) {
+        patchWriting(v);
+        return;
+      }
+      lastLayoutKey = key;
+    }
     // Remember which input has focus so a re-render (new view from the host) does not drop the player's typing.
     const active = document.activeElement as HTMLInputElement | null;
     const focusCat = active && container.contains(active) ? active.dataset?.cat : undefined;
@@ -502,7 +546,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
             }
           }
           // Score cell
-          tds.push(h('td', { text: String(v.scores[s] ?? 0), attrs: { style: `color: ${color};` } }));
+          tds.push(h('td', { text: String(v.scores[s] ?? 0), attrs: { style: `color: ${color};`, 'data-score-seat': String(s) } }));
         } else {
           // Other players
           const isSubmitted = v.submitted[s];
@@ -510,11 +554,11 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
             tds.push(
               h('td', {
                 text: isSubmitted ? '✓ Done' : 'Writing...',
-                attrs: { style: `color: ${color}; font-style: italic; opacity: 0.7;` },
+                attrs: { style: `color: ${color}; font-style: italic; opacity: 0.7;`, 'data-status-seat': String(s) },
               }),
             );
           }
-          tds.push(h('td', { text: String(v.scores[s] ?? 0), attrs: { style: `color: ${color};` } }));
+          tds.push(h('td', { text: String(v.scores[s] ?? 0), attrs: { style: `color: ${color};`, 'data-score-seat': String(s) } }));
         }
 
         tbody.append(h('tr', null, ...tds));
@@ -616,16 +660,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
     let stopBtn: HTMLButtonElement | null = null;
     let submitBtn: HTMLButtonElement | null = null;
-
-    const updateButtonStates = () => {
-      if (stopBtn) {
-        const allFilled = v.categories.every((c) => (localDraft[c] ?? '').trim().length > 0);
-        stopBtn.disabled = !allFilled || v.stopper !== null || !canAct || v.submitted[mySeat];
-      }
-      if (submitBtn) {
-        submitBtn.disabled = !canAct || v.submitted[mySeat];
-      }
-    };
+    stopBtnRef = null;
+    submitBtnRef = null;
 
     if (v.phase === 'writing') {
       const isSubmitted = v.submitted[mySeat];
@@ -674,6 +710,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
         ) as HTMLButtonElement;
         submitBtn.disabled = !canAct;
 
+        stopBtnRef = stopBtn;
+        submitBtnRef = submitBtn;
         actionsRow.append(
           h('div', { attrs: { style: 'font-size: 1.1rem; opacity: 0.75;' } }, 'Fill every category to shout STOP!'),
           h('div', { attrs: { style: 'display: flex; gap: 10px;' } }, submitBtn, stopBtn),
@@ -786,6 +824,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
   const destroy = (): void => {
     destroyed = true;
+    lastLayoutKey = null;
     if (draftTimeout) clearTimeout(draftTimeout);
     draftTimeout = null;
     if (animRaf) cancelAnimationFrame(animRaf);
