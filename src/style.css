@@ -395,7 +395,7 @@ input, select, textarea, button { font-family: var(--font); }
 .chip-score { font-weight: 700; font-variant-numeric: tabular-nums; }
 .stage-wrap { position: relative; flex: 1; width: 100%; min-height: 0; display: flex; }
 .stage { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; position: relative; }
-.paper-box { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
+.paper-box { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; align-self: stretch; width: 100%; height: 100%; }
 .paper-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .curtain { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px; background: var(--bg); }
 .curtain-card { max-width: 420px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 10px; }
