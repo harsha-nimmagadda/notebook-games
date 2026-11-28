@@ -2,7 +2,7 @@
  * Optional performance overlay: add `?debug` to the URL (or `#...&debug`). Shows frames per second, worst frame gap and
  * time spent drawing. From Coil (6bda386). Cheap when off (one boolean check per frame).
  */
-export const PERF_ENABLED = /[?&#]debug\b/.test(location.search + location.hash);
+export const PERF_ENABLED = typeof location !== 'undefined' && /[?&#]debug\b/.test(location.search + location.hash);
 
 export class PerfMeter {
   private el: HTMLElement | null = null;

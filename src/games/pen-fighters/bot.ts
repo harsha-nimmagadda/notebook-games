@@ -187,6 +187,9 @@ function generateHardBaseCandidates(s: PFState, seat: number, rng: Rng): PFActio
   return out.slice(0, 128);
 }
 
+/** Wall-clock budget for the hard bot's search (ms). */
+export const HARD_BUDGET_MS = 50;
+
 export function botMove(s: PFState, seat: number, level: BotLevel, rng: Rng): PFAction | null {
   const me = s.pens[seat];
   if (!me || !me.onDesk || me.lives <= 0) return null;
@@ -225,10 +228,13 @@ export function botMove(s: PFState, seat: number, level: BotLevel, rng: Rng): PF
   }
 
   // Hard: 128 broad + 36 fine-tuned refinements around top 4 = 164 simulations
+  // Time budget so slow phones never freeze: targeted candidates come first, so cutting the tail is cheap.
+  const deadline = performance.now() + HARD_BUDGET_MS;
   const baseCands = generateHardBaseCandidates(s, seat, rng);
   const scored: { a: PFAction; sc: number }[] = [];
   for (const c of baseCands) {
     scored.push({ a: c, sc: evalAction(c) });
+    if (scored.length >= 16 && performance.now() > deadline) break;
   }
   scored.sort((u, v) => v.sc - u.sc);
 
@@ -238,6 +244,7 @@ export function botMove(s: PFState, seat: number, level: BotLevel, rng: Rng): PF
   const topK = scored.slice(0, 4);
   for (const entry of topK) {
     for (let k = 0; k < 9; k++) {
+      if (performance.now() > deadline) break;
       const refined = makeCandidate(
         entry.a.hit + (rng.next() - 0.5) * 0.28,
         entry.a.angle + (rng.next() - 0.5) * 0.16,
