@@ -252,7 +252,8 @@ export function advanceGates(
     if (cp < numCp) {
       const gate = track.checkpoints[cp]!;
       const hit = segmentHit(a, b, gate[0], gate[1]);
-      if (hit.hit && hit.t > minT) {
+      const gd = track.gateDirs[cp]!;
+      if (hit.hit && hit.t > minT && (b.x - a.x) * gd.x + (b.y - a.y) * gd.y > 0) {
         cp++;
         minT = hit.t;
         continue;
@@ -720,8 +721,8 @@ function buildProcedural(seed: number): Track {
 
     // Generate 9 control points sweeping clockwise around the rest of the loop.
     const count = 9;
-    const startAng = -Math.PI / 2 + 0.62;
-    const endAng = (3 * Math.PI) / 2 - 0.62;
+    const startAng = -Math.PI / 2 + 1.1;
+    const endAng = (3 * Math.PI) / 2 - 1.1;
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       const ang = startAng + t * (endAng - startAng);

@@ -254,16 +254,27 @@ function summary(v: SOSView): ViewSummary {
   return { toAct: [v.turn], scores: sc, outcome: null };
 }
 
-function isValidLine(l: unknown, size: number, n: number): l is SOSLine {
-  if (!isObj(l)) return null as unknown as false;
+function isValidLine(l: unknown, grid: readonly unknown[], size: number, n: number): l is SOSLine {
+  if (!isObj(l)) return false;
+  if (
+    !isInt(l.r1, 0, size - 1) ||
+    !isInt(l.c1, 0, size - 1) ||
+    !isInt(l.r2, 0, size - 1) ||
+    !isInt(l.c2, 0, size - 1) ||
+    !isInt(l.r3, 0, size - 1) ||
+    !isInt(l.c3, 0, size - 1) ||
+    !isInt(l.seat, 0, n - 1)
+  ) {
+    return false;
+  }
+  // Must be a real S-O-S: the middle cell is the midpoint of two distinct ends, and the letters match the grid.
+  if (l.r1 + l.r3 !== 2 * l.r2 || l.c1 + l.c3 !== 2 * l.c2) return false;
+  if (Math.abs(l.r3 - l.r1) > 2 || Math.abs(l.c3 - l.c1) > 2) return false;
+  if (l.r1 === l.r3 && l.c1 === l.c3) return false;
   return (
-    isInt(l.r1, 0, size - 1) &&
-    isInt(l.c1, 0, size - 1) &&
-    isInt(l.r2, 0, size - 1) &&
-    isInt(l.c2, 0, size - 1) &&
-    isInt(l.r3, 0, size - 1) &&
-    isInt(l.c3, 0, size - 1) &&
-    isInt(l.seat, 0, n - 1)
+    grid[cellIndex(size, l.r1, l.c1)] === 'S' &&
+    grid[cellIndex(size, l.r2, l.c2)] === 'O' &&
+    grid[cellIndex(size, l.r3, l.c3)] === 'S'
   );
 }
 
@@ -294,10 +305,12 @@ function parseView(x: unknown): SOSView | null {
     return null;
   }
   if (!isIntArray(x.owners, total, -1, n - 1)) return null;
+  // A cell has an owner exactly when it holds a letter.
+  if (!x.grid.every((c, i) => (c === '') === ((x.owners as number[])[i] === -1))) return null;
   if (!isIntArray(x.scores, n, 0, 10_000)) return null;
 
-  if (!Array.isArray(x.lines) || !x.lines.every((l) => isValidLine(l, size, n))) return null;
-  if (!Array.isArray(x.lastLines) || !x.lastLines.every((l) => isValidLine(l, size, n))) return null;
+  if (!Array.isArray(x.lines) || !x.lines.every((l) => isValidLine(l, x.grid as string[], size, n))) return null;
+  if (!Array.isArray(x.lastLines) || !x.lastLines.every((l) => isValidLine(l, x.grid as string[], size, n))) return null;
   if (!isValidMove(x.lastMove, size, n)) return null;
 
   return {
@@ -347,7 +360,8 @@ export const engine: GameEngine<SOSState, SOSAction, SOSView, SOSSettings> = {
   },
   view: (s) => {
     const { turnStart: _t, rng: _r, ...v } = s;
-    return v;
+    // Fresh copies so a view never aliases engine state.
+    return JSON.parse(JSON.stringify(v)) as SOSView;
   },
   parseView,
   summary,

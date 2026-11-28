@@ -51,6 +51,12 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   let dragOffsetC = 0;
   let hoverCell: { r: number; c: number } | null = null;
   let placementValid = false;
+  /** Seat the current draft belongs to (pass & play: never show one seat's draft to another). */
+  let draftOwner: Seat | null = null;
+  let dragStart: { r: number; c: number } | null = null;
+  let tapRotate = false;
+  let capturedPointer: number | null = null;
+  const editable = (): boolean => !!view && view.phase === 'placement' && canAct && !!view.myFleet && !view.myFleet.ready;
 
   // Sound tracking
   let lastHandledMove = -1;
@@ -456,7 +462,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     // 1. Placement phase controls
     if (v.phase === 'placement') {
       const rotateBtn = button('Rotate (R)', () => {
-        if (selectedShipId !== null && draftFleet) {
+        if (editable() && selectedShipId !== null && draftFleet) {
           const idx = draftFleet.findIndex((s) => s.id === selectedShipId);
           if (idx >= 0) {
             const ship = draftFleet[idx]!;
@@ -473,6 +479,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       rotateBtn.title = 'Tap ship or press R to rotate';
 
       const randBtn = button('Random Fleet', () => {
+        if (!editable()) return;
         draftFleet = generateRandomFleet(v.gridSize, v.allowTouch, { int: (n) => Math.floor(Math.random() * n) });
         selectedShipId = null;
         placementValid = validateFleet(draftFleet, v.gridSize, v.allowTouch);
@@ -481,13 +488,17 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       });
 
       const readyBtn = button('Ready', () => {
-        if (draftFleet && validateFleet(draftFleet, v.gridSize, v.allowTouch)) {
+        if (editable() && draftFleet && validateFleet(draftFleet, v.gridSize, v.allowTouch)) {
           ctx.sound('start');
           ctx.act({ type: 'ready', fleet: draftFleet });
         }
       });
-      readyBtn.disabled = !placementValid;
-      if (placementValid) {
+      const canEdit = editable();
+      randBtn.disabled = !canEdit;
+      rotateBtn.disabled = !canEdit;
+      readyBtn.disabled = !placementValid || !canEdit;
+      if (v.myFleet?.ready) readyBtn.textContent = 'Waiting for others…';
+      if (placementValid && canEdit) {
         readyBtn.style.background = '#15803d';
         readyBtn.style.color = '#ffffff';
       }
@@ -565,6 +576,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
 
     // Placement interactions
     if (view.phase === 'placement' && myBoard) {
+      if (!editable()) return;
       const cell = pixelToCell(myBoard, p.x, p.y);
       if (!cell || !draftFleet) return;
 
@@ -575,26 +587,23 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       });
 
       if (clickedShip) {
-        if (selectedShipId === clickedShip.id) {
-          // Tap selected ship again -> rotate!
-          const newHoriz = !clickedShip.horizontal;
-          const candidate: PlacedShip = { ...clickedShip, horizontal: newHoriz };
-          if (canPlaceShip(candidate, draftFleet, view.gridSize, view.allowTouch)) {
-            const idx = draftFleet.findIndex((s) => s.id === clickedShip.id);
-            draftFleet[idx] = candidate;
-            placementValid = validateFleet(draftFleet, view.gridSize, view.allowTouch);
-            syncBarControls();
-            pc.redraw();
-          }
-        } else {
-          selectedShipId = clickedShip.id;
-          isDragging = true;
-          dragShipId = clickedShip.id;
-          dragOffsetR = cell.r - clickedShip.row;
-          dragOffsetC = cell.c - clickedShip.col;
-          hoverCell = cell;
-          pc.redraw();
+        // Tapping an already selected ship (without dragging) rotates it; see onPointerUp.
+        tapRotate = selectedShipId === clickedShip.id;
+        selectedShipId = clickedShip.id;
+        isDragging = true;
+        dragShipId = clickedShip.id;
+        dragStart = cell;
+        dragOffsetR = cell.r - clickedShip.row;
+        dragOffsetC = cell.c - clickedShip.col;
+        hoverCell = cell;
+        try {
+          pc.canvas.setPointerCapture(e.pointerId);
+          capturedPointer = e.pointerId;
+        } catch {
+          /* synthetic events have no active pointer */
         }
+        syncBarControls();
+        pc.redraw();
       } else if (selectedShipId !== null) {
         // Clicked on empty cell with selected ship: move ship anchor there!
         const idx = draftFleet.findIndex((s) => s.id === selectedShipId);
@@ -655,14 +664,44 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     }
   };
 
+  const endDrag = () => {
+    if (capturedPointer !== null) {
+      try {
+        pc.canvas.releasePointerCapture(capturedPointer);
+      } catch {
+        /* already released */
+      }
+      capturedPointer = null;
+    }
+    isDragging = false;
+    dragShipId = null;
+    dragStart = null;
+    tapRotate = false;
+  };
+
+  const onPointerCancel = () => {
+    endDrag();
+    pc.redraw();
+  };
+
   const onPointerUp = (e: PointerEvent) => {
     if (!view) return;
-    if (view.phase === 'placement' && isDragging && dragShipId !== null && draftFleet) {
+    if (view.phase === 'placement' && isDragging && dragShipId !== null && draftFleet && editable()) {
       const p = pc.point(e);
       const { myBoard } = getLayouts(pc.w, pc.h, view);
       if (myBoard) {
         const cell = pixelToCell(myBoard, p.x, p.y);
-        if (cell) {
+        if (cell && tapRotate && dragStart && cell.r === dragStart.r && cell.c === dragStart.c) {
+          const idx = draftFleet.findIndex((s) => s.id === dragShipId);
+          if (idx >= 0) {
+            const candidate: PlacedShip = { ...draftFleet[idx]!, horizontal: !draftFleet[idx]!.horizontal };
+            if (canPlaceShip(candidate, draftFleet, view.gridSize, view.allowTouch)) {
+              draftFleet[idx] = candidate;
+              placementValid = validateFleet(draftFleet, view.gridSize, view.allowTouch);
+              syncBarControls();
+            }
+          }
+        } else if (cell) {
           const idx = draftFleet.findIndex((s) => s.id === dragShipId);
           if (idx >= 0) {
             const ship = draftFleet[idx]!;
@@ -677,24 +716,25 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
           }
         }
       }
-      isDragging = false;
-      dragShipId = null;
+      endDrag();
       pc.redraw();
+    } else if (isDragging) {
+      endDrag();
     }
   };
 
   // Keyboard shortcut: R to rotate selected ship
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'r' || e.key === 'R') {
-      if (view?.phase === 'placement' && selectedShipId !== null && draftFleet) {
+      if (editable() && selectedShipId !== null && draftFleet) {
         const idx = draftFleet.findIndex((s) => s.id === selectedShipId);
         if (idx >= 0) {
           const ship = draftFleet[idx]!;
           const newHoriz = !ship.horizontal;
           const candidate: PlacedShip = { ...ship, horizontal: newHoriz };
-          if (canPlaceShip(candidate, draftFleet, view.gridSize, view.allowTouch)) {
+          if (canPlaceShip(candidate, draftFleet, view!.gridSize, view!.allowTouch)) {
             draftFleet[idx] = candidate;
-            placementValid = validateFleet(draftFleet, view.gridSize, view.allowTouch);
+            placementValid = validateFleet(draftFleet, view!.gridSize, view!.allowTouch);
             syncBarControls();
             pc.redraw();
           }
@@ -705,12 +745,15 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
 
   pc.canvas.addEventListener('pointerdown', onPointerDown);
   pc.canvas.addEventListener('pointermove', onPointerMove);
-  window.addEventListener('pointerup', onPointerUp);
+  pc.canvas.addEventListener('pointerup', onPointerUp);
+  pc.canvas.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyDown);
 
   return {
     update(v, who, act) {
-      const isNewMatch = !view || view.gridSize !== v.gridSize || v.moves < (view?.moves ?? 0);
+      const prev: BSView | null = view;
+      const isNewMatch =
+        !prev || prev.gridSize !== v.gridSize || v.moves < prev.moves || draftOwner !== who || prev.phase !== v.phase;
       view = v;
       viewer = who;
       canAct = act;
@@ -727,6 +770,18 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       }
       lastHandledMove = v.moves;
 
+      if (isNewMatch) {
+        endDrag();
+        selectedShipId = null;
+        hoverCell = null;
+        draftFleet = null;
+        draftOwner = null;
+      }
+      if (v.phase !== 'placement') {
+        draftFleet = null;
+        draftOwner = null;
+      }
+
       // Initialize placement draft if starting fresh
       if (v.phase === 'placement' && (isNewMatch || !draftFleet)) {
         if (v.myFleet && v.myFleet.ships.length === getFleetSpec(v.gridSize).length) {
@@ -735,6 +790,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
           draftFleet = generateRandomFleet(v.gridSize, v.allowTouch, { int: (n) => Math.floor(Math.random() * n) });
         }
         placementValid = validateFleet(draftFleet, v.gridSize, v.allowTouch);
+        draftOwner = who;
       }
 
       // If activeOpponentSeat is invalid or eliminated, switch to first living opponent
@@ -759,7 +815,8 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     destroy() {
       pc.canvas.removeEventListener('pointerdown', onPointerDown);
       pc.canvas.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
+      pc.canvas.removeEventListener('pointerup', onPointerUp);
+      pc.canvas.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown);
       pc.destroy();
       wrap.remove();

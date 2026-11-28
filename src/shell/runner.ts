@@ -61,7 +61,9 @@ export class MatchRunner<S = unknown> {
   }
 
   tick(): void {
-    if (this.stopped || !this.game.engine.tick) return;
+    if (this.stopped) return;
+    // A bot that returned null ("wait") is asked again on the next tick, also for games without a tick().
+    if (!this.game.engine.tick) return this.scheduleBots();
     const next = this.game.engine.tick(this.state, this.now());
     if (next !== null) this.set(next);
     else this.scheduleBots();
@@ -73,6 +75,7 @@ export class MatchRunner<S = unknown> {
     if (!p) return;
     p.kind = 'bot';
     p.botLevel = level;
+    this.onChange?.(); // the player strip shows the bot marker
     this.scheduleBots();
   }
 

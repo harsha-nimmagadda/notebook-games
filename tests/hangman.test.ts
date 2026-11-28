@@ -429,3 +429,59 @@ describe('Hangman: full bot-vs-bot games', () => {
     r.stop();
   });
 });
+
+describe('Hangman: review regressions', () => {
+  const start = () => {
+    let s = init(makePlayers(3), { rotations: 1, maxStrokes: 8 }, 1, 0);
+    s = apply(s, 0, { type: 'setWord', word: 'planet' }, 0)!;
+    return s;
+  };
+
+  it('status uses player names, not internal ids', () => {
+    const s0 = init(
+      [0, 1].map((i) => ({ seat: i, name: i ? 'Bo' : 'Ann', kind: 'human' as const })),
+      { rotations: 1, maxStrokes: 8 },
+      1,
+      0,
+    );
+    const st = summary(view(s0, 1)).status!;
+    expect(st).toContain('Ann');
+    expect(st).not.toMatch(/P\d/);
+  });
+
+  it('guesser views never contain the word while guessing', () => {
+    const s = start();
+    for (const seat of [1, 2]) {
+      const json = JSON.stringify(view(s, seat));
+      expect(json).not.toContain('PLANET');
+      expect(view(s, seat).word).toBeNull();
+    }
+  });
+
+  it('rejects multi-character and non-ASCII letters', () => {
+    const s = start();
+    expect(apply(s, 1, { type: 'guessLetter', letter: 'AB' }, 0)).toBeNull();
+    expect(apply(s, 1, { type: 'guessLetter', letter: '1' }, 0)).toBeNull();
+    expect(parseAction({ type: 'guessLetter', letter: '\u0131' })).toBeNull();
+    expect(validateSecret('\u017fun').valid).toBe(false);
+  });
+
+  it('only the setter can advance the reveal', () => {
+    let s = start();
+    s = apply(s, 1, { type: 'solve', solution: 'planet' }, 5)!;
+    expect(s.phase).toBe('reveal');
+    expect(apply(s, 1, { type: 'nextRound' }, 6)).toBeNull();
+    expect(apply(s, 0, { type: 'nextRound' }, 6)!.phase).toBe('setting');
+  });
+
+  it('parseView rejects malformed letters, lengths and stroke counts', () => {
+    const good = JSON.parse(JSON.stringify(view(start(), 1)));
+    expect(parseView(good)).not.toBeNull();
+    expect(parseView({ ...good, guessedLetters: ['AB'] })).toBeNull();
+    expect(parseView({ ...good, guessedLetters: ['a'] })).toBeNull();
+    expect(parseView({ ...good, strokes: good.maxStrokes + 1 })).toBeNull();
+    expect(parseView({ ...good, pattern: '<b>' })).toBeNull();
+    expect(parseView({ ...good, names: ['x'] })).toBeNull();
+    expect(parseView({ ...good, round: good.totalRounds })).toBeNull();
+  });
+});

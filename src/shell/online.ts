@@ -254,6 +254,19 @@ export class OnlineRoom {
 
   // ---- match: host --------------------------------------------------------------------------
 
+  /** Rematch with whoever is still here; if that no longer makes a valid match (a guest left), say so and go to the lobby. */
+  private rematch(): void {
+    const host = this.host!;
+    const ok = canStart(host.lobby, this.game);
+    if (!ok.ok) {
+      host.returnToLobby();
+      this.showLobby();
+      toast(`Rematch not possible: ${ok.why}`);
+      return;
+    }
+    this.hostStart();
+  }
+
   private hostStart(): void {
     const host = this.host!;
     const game = this.game;
@@ -309,7 +322,7 @@ export class OnlineRoom {
       onBack: () => void this.leaveMatch(),
       resultButtons: () => [
         { label: 'Back to lobby', onClick: () => (host.returnToLobby(), this.showLobby()) },
-        { label: 'Rematch', primary: true, onClick: () => this.hostStart() },
+        { label: 'Rematch', primary: true, onClick: () => this.rematch() },
       ],
     });
   }

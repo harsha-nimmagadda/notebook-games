@@ -42,6 +42,7 @@ export interface LetterGuessRecord {
 
 export interface HangmanState {
   n: number;
+  names: string[];
   settings: HangmanSettings;
   round: number;
   totalRounds: number;
@@ -65,6 +66,7 @@ export interface HangmanState {
 
 export interface HangmanView {
   n: number;
+  names: string[];
   round: number;
   totalRounds: number;
   setter: Seat;
@@ -145,6 +147,7 @@ export function init(players: PlayerInfo[], settings: HangmanSettings, seed: num
   const currentGuesser = getNextGuesser(setter, setter, n);
   return {
     n,
+    names: players.map((p) => String(p.name).slice(0, 40)),
     settings,
     round: 0,
     totalRounds,
@@ -209,8 +212,8 @@ export function parseAction(x: unknown): HangmanAction | null {
     }
     case 'guessLetter': {
       if (typeof x.letter !== 'string' || x.letter.length !== 1) return null;
+      if (!/^[A-Za-z]$/.test(x.letter)) return null;
       const ch = x.letter.toUpperCase();
-      if (ch < 'A' || ch > 'Z') return null;
       return { type: 'guessLetter', letter: ch };
     }
     case 'solve': {
@@ -253,8 +256,8 @@ export function apply(s: HangmanState, seat: Seat, a: HangmanAction, now: number
     if (seat !== s.currentGuesser) return null;
 
     if (a.type === 'guessLetter') {
+      if (typeof a.letter !== 'string' || !/^[A-Za-z]$/.test(a.letter)) return null;
       const letter = a.letter.toUpperCase();
-      if (letter < 'A' || letter > 'Z') return null;
       if (s.guessedLetters.includes(letter)) return null;
 
       const newGuessedLetters = [...s.guessedLetters, letter];
@@ -331,6 +334,7 @@ export function apply(s: HangmanState, seat: Seat, a: HangmanAction, now: number
     }
 
     if (a.type === 'solve') {
+      if (typeof a.solution !== 'string') return null;
       const solution = a.solution.trim().toUpperCase().replace(/\s+/g, ' ');
       if (solution === s.secretWord) {
         // Correct solve!
@@ -399,7 +403,7 @@ export function apply(s: HangmanState, seat: Seat, a: HangmanAction, now: number
   }
 
   if (s.phase === 'reveal') {
-    if (a.type !== 'nextRound') return null;
+    if (a.type !== 'nextRound' || seat !== s.setter) return null;
     return advanceRound(s, now);
   }
 
@@ -423,6 +427,7 @@ export function view(s: HangmanState, seat: Seat | null): HangmanView {
 
   return {
     n: s.n,
+    names: s.names.slice(),
     round: s.round,
     totalRounds: s.totalRounds,
     setter: s.setter,
@@ -448,28 +453,31 @@ export function parseView(x: unknown): HangmanView | null {
   if (!isObj(x)) return null;
   const { n, round, totalRounds, setter, phase, strokes, maxStrokes, currentGuesser, moves } = x;
   if (!isInt(n, 2, 6)) return null;
-  if (!isInt(round, 0, 100) || !isInt(totalRounds, 1, 100)) return null;
+  if (!Array.isArray(x.names) || x.names.length !== n || !x.names.every((v) => typeof v === 'string' && v.length <= 40)) {
+    return null;
+  }
+  if (!isInt(round, 0, 100) || !isInt(totalRounds, 1, 100) || round >= totalRounds) return null;
   if (!isInt(setter, 0, n - 1)) return null;
   if (phase !== 'setting' && phase !== 'guessing' && phase !== 'reveal' && phase !== 'over') return null;
   if (!isIntArray(x.scores, n, 0, 100_000)) return null;
   if (typeof x.category !== 'string' || x.category.length > 50) return null;
-  if (typeof x.pattern !== 'string' || x.pattern.length > 100) return null;
-  if (x.word !== null && (typeof x.word !== 'string' || x.word.length > 100)) return null;
+  if (typeof x.pattern !== 'string' || x.pattern.length > 60 || !/^[A-Z_ ]*$/.test(x.pattern)) return null;
+  if (x.word !== null && (typeof x.word !== 'string' || x.word.length > 60 || !/^[A-Z ]*$/.test(x.word))) return null;
+  if (x.word !== null && x.word.length !== x.pattern.length) return null;
   if (!isInt(currentGuesser, 0, n - 1)) return null;
-  if (!Array.isArray(x.guessedLetters) || !x.guessedLetters.every((l) => typeof l === 'string' && l.length === 1)) {
-    return null;
-  }
-  if (!Array.isArray(x.wrongLetters) || !x.wrongLetters.every((l) => typeof l === 'string' && l.length === 1)) {
-    return null;
-  }
-  if (!Array.isArray(x.letterGuesses)) return null;
+  const isLetterList = (l: unknown): l is string[] =>
+    Array.isArray(l) && l.length <= 26 && l.every((c) => typeof c === 'string' && /^[A-Z]$/.test(c)) && new Set(l).size === l.length;
+  if (!isLetterList(x.guessedLetters) || !isLetterList(x.wrongLetters)) return null;
+  const guessedSet = new Set(x.guessedLetters);
+  if (!x.wrongLetters.every((l) => guessedSet.has(l))) return null;
+  if (!Array.isArray(x.letterGuesses) || x.letterGuesses.length > 26) return null;
   for (const lg of x.letterGuesses) {
-    if (!isObj(lg) || typeof lg.letter !== 'string' || lg.letter.length !== 1 || !isInt(lg.seat, 0, n - 1)) {
+    if (!isObj(lg) || typeof lg.letter !== 'string' || !/^[A-Z]$/.test(lg.letter) || !isInt(lg.seat, 0, n - 1)) {
       return null;
     }
   }
-  if (!isInt(strokes, 0, 20) || !isInt(maxStrokes, 6, 10)) return null;
-  if (!Array.isArray(x.strokeHistory)) return null;
+  if (!isInt(maxStrokes, 6, 10) || !isInt(strokes, 0, maxStrokes)) return null;
+  if (!Array.isArray(x.strokeHistory) || x.strokeHistory.length > 10) return null;
   for (const sh of x.strokeHistory) {
     if (!isObj(sh) || !isInt(sh.seat, 0, n - 1) || !isInt(sh.count, 1, 10)) {
       return null;
@@ -481,6 +489,7 @@ export function parseView(x: unknown): HangmanView | null {
 
   return {
     n,
+    names: x.names as string[],
     round,
     totalRounds,
     setter,
@@ -519,7 +528,7 @@ export function summary(v: HangmanView): ViewSummary {
     const ranked = v.scores
       .map((sc, i) => ({ sc, i }))
       .sort((a, b) => b.sc - a.sc)
-      .map((p) => `P${p.i}: ${p.sc}`)
+      .map((p) => `${v.names[p.i]}: ${p.sc}`)
       .join(' · ');
     outcome = {
       winners: winners.length === v.n ? [] : winners,
@@ -529,11 +538,11 @@ export function summary(v: HangmanView): ViewSummary {
 
   let status = '';
   if (v.phase === 'setting') {
-    status = `Round ${v.round + 1}/${v.totalRounds} · Setter P${v.setter} picking word`;
+    status = `Round ${v.round + 1}/${v.totalRounds} · ${v.names[v.setter]} is picking a word`;
   } else if (v.phase === 'guessing') {
-    status = `Round ${v.round + 1}/${v.totalRounds} · P${v.currentGuesser}'s turn to guess`;
+    status = `Round ${v.round + 1}/${v.totalRounds} · ${v.names[v.currentGuesser]}'s turn to guess`;
   } else if (v.phase === 'reveal') {
-    status = v.revealReason === 'solved' ? `Word solved by P${v.solver}!` : `Figure completed!`;
+    status = v.revealReason === 'solved' ? `Word solved by ${v.solver !== null ? v.names[v.solver] : 'someone'}!` : `Figure completed!`;
   } else {
     status = 'Game over';
   }

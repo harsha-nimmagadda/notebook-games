@@ -213,3 +213,39 @@ describe('tic-tac-toe bots', () => {
     expect(hardLosses).toBe(0);
   });
 });
+
+describe('tic-tac-toe regressions', () => {
+  it('random first-move: summary toAct at round end matches who actually starts next', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      let s: TTTState = init(players(), { size: 3, bestOf: 3, firstMove: 'random' }, seed, 0);
+      const a = s.turn;
+      const b = (a + 1) % 2;
+      // starter wins the top row
+      for (const [seat, cell] of [[a, 0], [b, 3], [a, 1], [b, 4], [a, 2]] as const) s = playCell(s, seat, cell, 0)!;
+      expect(s.roundOver).toBe(true);
+      const v = game.engine.view(s, null);
+      const sum = game.engine.summary(v);
+      const n = game.engine.apply(s, 0, { next: true }, 0)!;
+      expect(sum.toAct).toEqual([n.turn]);
+      expect(JSON.parse(JSON.stringify(v))).toEqual(v);
+      expect(game.engine.parseView(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    }
+  });
+
+  it('apply does not mutate its input and rejects moves after game over', () => {
+    let s = init(players(), DEFAULT_SETTINGS, 3, 0);
+    const snap = JSON.stringify(s);
+    expect(game.engine.apply(s, s.turn, { cell: 4 }, 0)).not.toBeNull();
+    expect(JSON.stringify(s)).toBe(snap);
+    for (const [seat, cell] of [[0, 0], [1, 3], [0, 1], [1, 4], [0, 2]] as const) s = playCell(s, seat, cell, 0)!;
+    expect(game.engine.apply(s, 1, { cell: 8 }, 0)).toBeNull();
+    expect(game.engine.apply(s, 0, { next: true }, 0)).toBeNull(); // match over (bestOf 1)
+  });
+
+  it('parseView rejects inconsistent views', () => {
+    const v = game.engine.view(init(players(), DEFAULT_SETTINGS, 1, 0), null);
+    expect(game.engine.parseView({ ...v, round: 1 })).toBeNull(); // round >= bestOf
+    expect(game.engine.parseView({ ...v, roundWinner: 0 })).toBeNull(); // winner without line
+    expect(game.engine.parseView({ ...v, nextStarter: 7 })).toBeNull();
+  });
+});

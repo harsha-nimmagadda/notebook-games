@@ -35,7 +35,8 @@ function simulateMove(
     wonGame = check3x3Win(macro) !== null;
   }
 
-  const nextActive = (wonSmall && c === b) || macro[c] !== -1 ? -1 : c;
+  const targetFull = c === b ? small.every((v) => v !== -1) : false;
+  const nextActive = (wonSmall && c === b) || targetFull || macro[c] !== -1 ? -1 : c;
   return { wonSmall, wonGame, nextActive };
 }
 
@@ -154,6 +155,8 @@ class MCTSNode {
   untried: { board: number; cell: number }[];
   visits = 0;
   wins = 0;
+  /** Known result (0/1 winner, -1 draw/cutoff) once the node is terminal; undefined otherwise. */
+  result: number | undefined = undefined;
 
   constructor(
     parent: MCTSNode | null,
@@ -166,14 +169,16 @@ class MCTSNode {
     this.untried = getFastLegalMoves(state);
   }
 
-  selectChild(cParam = 1.414): MCTSNode {
+  selectChild(rootSeat: Seat, cParam = 1.414): MCTSNode {
     let bestScore = -Infinity;
     let bestChild = this.children[0]!;
     const logN = Math.log(this.visits);
 
     for (let i = 0; i < this.children.length; i++) {
       const child = this.children[i]!;
-      const exploitation = child.wins / child.visits;
+      // wins are stored from the root seat's view; the side to move here wants to minimise them for the opponent.
+      const rate = child.wins / child.visits;
+      const exploitation = this.turn === rootSeat ? rate : 1 - rate;
       const exploration = cParam * Math.sqrt(logN / child.visits);
       const score = exploitation + exploration;
       if (score > bestScore) {
@@ -304,7 +309,7 @@ function mctsBotMove(s: UTTTState, seat: Seat, rng: Rng): UTTTAction {
     const simState = cloneFastState(rootState);
 
     while (node.untried.length === 0 && node.children.length > 0) {
-      node = node.selectChild();
+      node = node.selectChild(seat);
       applyFastMove(simState, node.move!.board, node.move!.cell);
     }
 
@@ -319,8 +324,12 @@ function mctsBotMove(s: UTTTState, seat: Seat, rng: Rng): UTTTAction {
 
       // 3. Simulation
       let outcome = winner;
-      if (outcome === -1) {
+      if (outcome !== -1) {
+        child.untried = []; // game over: never expand
+        child.result = outcome;
+      } else {
         outcome = rollout(simState, 28, rng);
+        if (child.untried.length === 0) child.result = outcome;
       }
 
       // 4. Backpropagation
@@ -336,10 +345,13 @@ function mctsBotMove(s: UTTTState, seat: Seat, rng: Rng): UTTTAction {
         curr = curr.parent;
       }
     } else {
-      // Terminal node
+      // Terminal node: re-credit its known result.
+      const outcome = node.result ?? -1;
       let curr: MCTSNode | null = node;
       while (curr !== null) {
         curr.visits++;
+        if (outcome === seat) curr.wins += 1;
+        else if (outcome === -1) curr.wins += 0.5;
         curr = curr.parent;
       }
     }

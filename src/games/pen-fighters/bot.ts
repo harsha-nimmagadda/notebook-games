@@ -189,6 +189,8 @@ function generateHardBaseCandidates(s: PFState, seat: number, rng: Rng): PFActio
 
 /** Wall-clock budget for the hard bot's search (ms). */
 export const HARD_BUDGET_MS = 50;
+/** Wall-clock budget for the normal bot's search (ms). */
+export const NORMAL_BUDGET_MS = 30;
 
 export function botMove(s: PFState, seat: number, level: BotLevel, rng: Rng): PFAction | null {
   const me = s.pens[seat];
@@ -214,15 +216,19 @@ export function botMove(s: PFState, seat: number, level: BotLevel, rng: Rng): PF
   };
 
   if (level === 'normal') {
+    // Time-boxed like the hard bot: targeted candidates come first, so cutting the random tail is cheap.
+    const normalDeadline = performance.now() + NORMAL_BUDGET_MS;
     const cands = generateNormalCandidates(s, seat, rng);
     let best = cands[0]!;
     let bestScore = -Infinity;
+    let done = 0;
     for (const c of cands) {
       const sc = evalAction(c) + (rng.next() - 0.5) * 4;
       if (sc > bestScore) {
         bestScore = sc;
         best = c;
       }
+      if (++done >= 6 && performance.now() > normalDeadline) break;
     }
     return best;
   }

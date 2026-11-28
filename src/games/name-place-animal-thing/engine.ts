@@ -12,6 +12,14 @@ import {
   type CategoryId,
 } from './dictionary';
 
+export const MAX_ANSWER_LEN = 40;
+const KNOWN_CATEGORIES = Object.keys(CATEGORY_LABELS) as CategoryId[];
+
+/** Collapse whitespace/control chars and trim. */
+function cleanText(raw: string): string {
+  return raw.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+}
+
 export interface NPATSettings {
   categorySet: 'classic' | 'extended';
   rounds: number; // 3, 5, 8, 10
@@ -245,7 +253,7 @@ export function enterReviewPhase(s: NPATState, now: number): NPATState {
     const dec = emptyDecisions(s.categories);
     const draft = s.drafts[seat] ?? emptyAnswers(s.categories);
     for (const cat of s.categories) {
-      const text = (draft[cat] ?? '').trim();
+      const text = cleanText(draft[cat] ?? '');
       if (!text) {
         dec[cat] = { text: '', valid: false, flagged: false, challenged: false, score: 0 };
       } else if (!checkFirstLetter(text, s.letter)) {
@@ -370,7 +378,7 @@ export function sanitizeAnswers(raw: unknown, categories: CategoryId[]): Record<
   for (const c of categories) {
     const val = raw[c];
     if (typeof val === 'string') {
-      out[c] = val.slice(0, 50);
+      out[c] = val.slice(0, MAX_ANSWER_LEN);
     } else {
       out[c] = '';
     }
@@ -384,8 +392,9 @@ export function parseAction(x: unknown): NPATAction | null {
   if (x.t === 'draft' || x.t === 'submit' || x.t === 'stop') {
     if (!isObj(x.answers)) return null;
     const ans: Record<string, string> = {};
-    for (const [k, v] of Object.entries(x.answers)) {
-      if (typeof v === 'string') ans[k] = v.slice(0, 50);
+    for (const k of KNOWN_CATEGORIES) {
+      const v = x.answers[k];
+      if (typeof v === 'string') ans[k] = v.slice(0, MAX_ANSWER_LEN);
     }
     return { t: x.t, answers: ans };
   }
@@ -405,6 +414,41 @@ export function parseAction(x: unknown): NPATAction | null {
   }
 
   return null;
+}
+
+function resolveChallenge(s: NPATState, targetSeat: Seat, category: CategoryId, finalValid: boolean, now: number): NPATState {
+  // Deep copy: computeCategoryScores writes scores in place and must not touch the input state.
+  const decisions = s.decisions.map((seatDecs, st) => {
+    const copy = {} as Record<CategoryId, AnswerDecision>;
+    for (const c of s.categories) {
+      const cur = seatDecs[c];
+      if (!cur) continue;
+      copy[c] = st === targetSeat && c === category ? { ...cur, valid: finalValid, challenged: true } : { ...cur };
+    }
+    return copy;
+  });
+  computeCategoryScores(decisions, category, s.n);
+  const roundScores = computeRoundScores(decisions, s.categories, s.n);
+  return {
+    ...s,
+    decisions,
+    roundScores,
+    activeChallenge: null,
+    reviewStart: now,
+    reviewTimerMs: AUTO_ACCEPT_MS,
+    reviewSeq: s.reviewSeq + 1,
+    ready: new Array<boolean>(s.n).fill(false),
+  };
+}
+
+function tallyValid(votes: Record<Seat, boolean>): boolean {
+  let valid = 0;
+  let invalid = 0;
+  for (const v of Object.values(votes)) {
+    if (v) valid++;
+    else invalid++;
+  }
+  return invalid <= valid; // tie favours the answer
 }
 
 export function apply(s: NPATState, seat: Seat, a: NPATAction, now: number): NPATState | null {
@@ -438,7 +482,7 @@ export function apply(s: NPATState, seat: Seat, a: NPATAction, now: number): NPA
     if (a.t === 'stop') {
       const clean = sanitizeAnswers(a.answers, s.categories) ?? s.drafts[seat]!;
       // Player must have filled all categories to call STOP
-      const allFilled = s.categories.every((c) => (clean[c] ?? '').trim().length > 0);
+      const allFilled = s.categories.every((c) => cleanText(clean[c] ?? '').length > 0);
       if (!allFilled) return null;
       if (s.stopper !== null) return null; // already stopped
 
@@ -479,42 +523,7 @@ export function apply(s: NPATState, seat: Seat, a: NPATAction, now: number): NPA
         // Check if all eligible voters have voted
         const eligibleCount = s.n - 1;
         if (Object.keys(votes).length >= eligibleCount) {
-          // Resolve challenge
-          let validVotes = 0;
-          let invalidVotes = 0;
-          for (const v of Object.values(votes)) {
-            if (v) validVotes++;
-            else invalidVotes++;
-          }
-          const isFinalValid = invalidVotes <= validVotes; // tie favors valid
-
-          const decisions = s.decisions.map((seatDecs, st) => {
-            if (st !== ch.targetSeat) return seatDecs;
-            const updated = { ...seatDecs };
-            const cur = updated[ch.category];
-            if (cur) {
-              updated[ch.category] = {
-                ...cur,
-                valid: isFinalValid,
-                challenged: true,
-              };
-            }
-            return updated;
-          });
-
-          computeCategoryScores(decisions, ch.category, s.n);
-          const roundScores = computeRoundScores(decisions, s.categories, s.n);
-
-          return {
-            ...s,
-            decisions,
-            roundScores,
-            activeChallenge: null,
-            reviewStart: now,
-            reviewTimerMs: AUTO_ACCEPT_MS,
-            reviewSeq: s.reviewSeq + 1,
-            ready: new Array<boolean>(s.n).fill(false),
-          };
+          return resolveChallenge(s, ch.targetSeat, ch.category, tallyValid(votes), now);
         }
 
         return { ...s, activeChallenge: updatedChallenge };
@@ -528,7 +537,7 @@ export function apply(s: NPATState, seat: Seat, a: NPATAction, now: number): NPA
       if (!s.categories.includes(a.category)) return null;
 
       const targetDec = s.decisions[a.targetSeat]?.[a.category];
-      if (!targetDec || !targetDec.text.trim()) return null;
+      if (!targetDec || !targetDec.text.trim() || !targetDec.valid) return null;
       if (targetDec.challenged) return null; // already challenged
 
       const activeChallenge: ActiveChallenge = {
@@ -540,31 +549,9 @@ export function apply(s: NPATState, seat: Seat, a: NPATAction, now: number): NPA
         voteTimeoutMs: VOTE_TIMEOUT_MS,
       };
 
-      // Check if 2-player game: challenger was the only eligible voter!
+      // 2-player game: nobody else can vote, so the dictionary decides (a challenger cannot just zero the opponent).
       if (s.n - 1 === 1) {
-        // Immediately resolved!
-        const decisions = s.decisions.map((seatDecs, st) => {
-          if (st !== a.targetSeat) return seatDecs;
-          const updated = { ...seatDecs };
-          const cur = updated[a.category];
-          if (cur) {
-            updated[a.category] = { ...cur, valid: false, challenged: true };
-          }
-          return updated;
-        });
-        computeCategoryScores(decisions, a.category, s.n);
-        const roundScores = computeRoundScores(decisions, s.categories, s.n);
-
-        return {
-          ...s,
-          decisions,
-          roundScores,
-          activeChallenge: null,
-          reviewStart: now,
-          reviewTimerMs: AUTO_ACCEPT_MS,
-          reviewSeq: s.reviewSeq + 1,
-          ready: new Array<boolean>(s.n).fill(false),
-        };
+        return resolveChallenge(s, a.targetSeat, a.category, !targetDec.flagged, now);
       }
 
       return {
@@ -599,7 +586,7 @@ export function tick(s: NPATState, now: number): NPATState | null {
       return enterReviewPhase(s, now);
     }
     // Check stop timer
-    if (s.stopStart > 0 && now - s.stopStart >= s.stopCountdownMs) {
+    if (s.stopper !== null && now - s.stopStart >= s.stopCountdownMs) {
       return enterReviewPhase(s, now);
     }
     // Check if everyone submitted
@@ -614,41 +601,7 @@ export function tick(s: NPATState, now: number): NPATState | null {
       // Check vote timeout
       if (now - s.activeChallenge.voteStart >= s.activeChallenge.voteTimeoutMs) {
         const ch = s.activeChallenge;
-        let validVotes = 0;
-        let invalidVotes = 0;
-        for (const v of Object.values(ch.votes)) {
-          if (v) validVotes++;
-          else invalidVotes++;
-        }
-        const isFinalValid = invalidVotes <= validVotes;
-
-        const decisions = s.decisions.map((seatDecs, st) => {
-          if (st !== ch.targetSeat) return seatDecs;
-          const updated = { ...seatDecs };
-          const cur = updated[ch.category];
-          if (cur) {
-            updated[ch.category] = {
-              ...cur,
-              valid: isFinalValid,
-              challenged: true,
-            };
-          }
-          return updated;
-        });
-
-        computeCategoryScores(decisions, ch.category, s.n);
-        const roundScores = computeRoundScores(decisions, s.categories, s.n);
-
-        return {
-          ...s,
-          decisions,
-          roundScores,
-          activeChallenge: null,
-          reviewStart: now,
-          reviewTimerMs: AUTO_ACCEPT_MS,
-          reviewSeq: s.reviewSeq + 1,
-          ready: new Array<boolean>(s.n).fill(false),
-        };
+        return resolveChallenge(s, ch.targetSeat, ch.category, tallyValid(ch.votes), now);
       }
       return null;
     }
@@ -667,14 +620,15 @@ export function tick(s: NPATState, now: number): NPATState | null {
 }
 
 export function view(s: NPATState, seat: Seat | null): NPATView {
-  const isOmniscient = seat === null || s.phase === 'review' || s.phase === 'gameover';
+  // Drafts are secret until the round closes, for everybody (including the null/omniscient view).
+  const isOmniscient = s.phase === 'review' || s.phase === 'gameover';
 
   let answers: (Record<CategoryId, string> | null)[];
   if (isOmniscient) {
     answers = s.drafts.map((d) => ({ ...d }));
   } else {
     // Redact other seats' answers!
-    answers = s.drafts.map((d, i) => (i === seat ? { ...d } : null));
+    answers = s.drafts.map((d, i) => (seat !== null && i === seat ? { ...d } : null));
   }
 
   let activeChallenge: ChallengeView | null = null;
@@ -716,18 +670,53 @@ export function view(s: NPATState, seat: Seat | null): NPATView {
   };
 }
 
+const isStr = (x: unknown, max: number): x is string => typeof x === 'string' && x.length <= max;
+
+function parseDecisions(x: unknown, n: number, categories: CategoryId[]): Record<CategoryId, AnswerDecision>[] | null {
+  if (!Array.isArray(x) || x.length !== n) return null;
+  const out: Record<CategoryId, AnswerDecision>[] = [];
+  for (const row of x) {
+    if (!isObj(row)) return null;
+    const rec = {} as Record<CategoryId, AnswerDecision>;
+    for (const c of categories) {
+      const d = row[c];
+      if (
+        !isObj(d) ||
+        !isStr(d.text, 100) ||
+        typeof d.valid !== 'boolean' ||
+        typeof d.flagged !== 'boolean' ||
+        typeof d.challenged !== 'boolean' ||
+        !isInt(d.score, 0, 10)
+      ) {
+        return null;
+      }
+      rec[c] = { text: d.text, valid: d.valid, flagged: d.flagged, challenged: d.challenged, score: d.score };
+    }
+    out.push(rec);
+  }
+  return out;
+}
+
 export function parseView(x: unknown): NPATView | null {
   if (!isObj(x)) return null;
   const { n, round, totalRounds, letter, phase } = x;
-  if (!isInt(n, 2, 6) || !isInt(round, 0, 20) || !isInt(totalRounds, 1, 20)) return null;
-  if (typeof letter !== 'string' || letter.length !== 1) return null;
+  if (!isInt(n, 2, 6) || !isInt(totalRounds, 1, 20) || !isInt(round, 0, totalRounds - 1)) return null;
+  if (typeof letter !== 'string' || !/^[A-Z]$/.test(letter)) return null;
   if (phase !== 'writing' && phase !== 'review' && phase !== 'gameover') return null;
 
-  if (!Array.isArray(x.categories) || !x.categories.every((c) => typeof c === 'string')) return null;
+  if (!Array.isArray(x.categories) || x.categories.length < 1 || x.categories.length > KNOWN_CATEGORIES.length) return null;
+  if (!x.categories.every((c) => typeof c === 'string' && (KNOWN_CATEGORIES as string[]).includes(c))) return null;
+  if (new Set(x.categories).size !== x.categories.length) return null;
   const categories = x.categories as CategoryId[];
 
   if (!isIntArray(x.scores, n, 0, 100_000)) return null;
-  if (phase !== 'writing' && !isIntArray(x.roundScores, n, 0, 100_000)) return null;
+  let roundScores: number[] | null = null;
+  if (phase === 'writing') {
+    if (x.roundScores !== null) return null;
+  } else {
+    if (!isIntArray(x.roundScores, n, 0, 100_000)) return null;
+    roundScores = x.roundScores;
+  }
 
   if (!Array.isArray(x.submitted) || x.submitted.length !== n || !x.submitted.every((b) => typeof b === 'boolean')) return null;
   if (x.stopper !== null && !isInt(x.stopper, 0, n - 1)) return null;
@@ -737,21 +726,46 @@ export function parseView(x: unknown): NPATView | null {
   if (!Array.isArray(x.ready) || x.ready.length !== n || !x.ready.every((b) => typeof b === 'boolean')) return null;
 
   if (!Array.isArray(x.answers) || x.answers.length !== n) return null;
+  const answers: (Record<CategoryId, string> | null)[] = [];
   for (const ans of x.answers) {
-    if (ans !== null && !isObj(ans)) return null;
+    if (ans === null) {
+      if (phase !== 'writing') return null;
+      answers.push(null);
+      continue;
+    }
+    if (!isObj(ans)) return null;
+    const rec = {} as Record<CategoryId, string>;
+    for (const c of categories) {
+      const v = ans[c];
+      if (!isStr(v, 100)) return null;
+      rec[c] = v;
+    }
+    answers.push(rec);
+  }
+
+  let decisions: Record<CategoryId, AnswerDecision>[] | null = null;
+  if (phase === 'writing') {
+    if (x.decisions !== null) return null;
+  } else {
+    decisions = parseDecisions(x.decisions, n, categories);
+    if (!decisions) return null;
   }
 
   let activeChallenge: ChallengeView | null = null;
   if (x.activeChallenge !== null) {
-    if (!isObj(x.activeChallenge)) return null;
+    if (phase !== 'review' || !isObj(x.activeChallenge)) return null;
     const ac = x.activeChallenge;
     if (
       !isInt(ac.targetSeat, 0, n - 1) ||
       typeof ac.category !== 'string' ||
+      !categories.includes(ac.category as CategoryId) ||
       !isInt(ac.challengerSeat, 0, n - 1) ||
-      typeof ac.word !== 'string' ||
-      !Array.isArray(ac.votedSeats) ||
-      !isInt(ac.totalVoters, 1, n) ||
+      ac.challengerSeat === ac.targetSeat ||
+      !isStr(ac.word, 100) ||
+      !isIntArray(ac.votedSeats, null, 0, n - 1) ||
+      ac.votedSeats.length > n - 1 ||
+      new Set(ac.votedSeats).size !== ac.votedSeats.length ||
+      ac.totalVoters !== n - 1 ||
       !isInt(ac.challengeTimerMs, 0, 60_000) ||
       !isInt(ac.challengeSeq, 0, 100_000)
     ) {
@@ -762,7 +776,7 @@ export function parseView(x: unknown): NPATView | null {
       category: ac.category as CategoryId,
       challengerSeat: ac.challengerSeat,
       word: ac.word,
-      votedSeats: ac.votedSeats as Seat[],
+      votedSeats: ac.votedSeats.slice(),
       totalVoters: ac.totalVoters,
       challengeTimerMs: ac.challengeTimerMs,
       challengeSeq: ac.challengeSeq,
@@ -777,7 +791,7 @@ export function parseView(x: unknown): NPATView | null {
     categories,
     phase,
     scores: x.scores,
-    roundScores: x.roundScores as number[] | null,
+    roundScores,
     submitted: x.submitted,
     stopper: x.stopper,
     stopCountdownMs: x.stopCountdownMs,
@@ -788,8 +802,8 @@ export function parseView(x: unknown): NPATView | null {
     reviewSeq: x.reviewSeq,
     ready: x.ready,
     activeChallenge,
-    answers: x.answers as (Record<CategoryId, string> | null)[],
-    decisions: (x.decisions as Record<CategoryId, AnswerDecision>[] | null) ?? null,
+    answers,
+    decisions,
   };
 }
 

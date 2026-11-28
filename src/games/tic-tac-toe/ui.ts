@@ -128,8 +128,9 @@ export function createUI(ctx: UICtx<TTTAction, TTTSettings>): GameUI<TTTView> {
     const p = pc.point(e);
     const c = canAct && view && !view.roundOver ? hitCell(p.x, p.y) : -1;
     const valid = c >= 0 && view !== null && view.board[c] === -1;
-    if (valid ? c : -1 !== hover) {
-      hover = valid ? c : -1;
+    const nh = valid ? c : -1;
+    if (nh !== hover) {
+      hover = nh;
       pc.canvas.style.cursor = valid ? 'pointer' : 'default';
       pc.redraw();
     }

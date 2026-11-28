@@ -138,7 +138,13 @@ export class App {
 
   private localSetup(game: GameDef, mode: 'bots' | 'pass'): void {
     const me = displayName(this.prefs);
-    const saved = this.prefs.seats[`${game.id}:${mode}`];
+    const raw = this.prefs.seats[`${game.id}:${mode}`];
+    const saved = Array.isArray(raw)
+      ? raw.map((s): LocalSeatPref => ({
+          name: typeof s?.name === 'string' ? s.name.slice(0, 20) : '',
+          kind: s?.kind === 'human' || (BOT_LEVELS as string[]).includes(s?.kind) ? s.kind : mode === 'bots' ? 'normal' : 'human',
+        }))
+      : null;
     let seats: LocalSeatPref[] =
       saved && saved.length >= game.minPlayers && saved.length <= game.maxPlayers
         ? saved.map((s) => ({ ...s }))

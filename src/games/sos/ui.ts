@@ -26,13 +26,19 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   const wrap = document.createElement('div');
   wrap.className = 'sos-wrap';
   wrap.style.cssText =
-    'flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;position:relative;width:100%;height:100%;user-select:none;';
+    'flex:1;min-height:0;min-width:0;display:flex;align-items:center;position:relative;width:100%;height:100%;user-select:none;';
+  // Portrait: toolbar above the board. Landscape: toolbar in a column beside it so the board keeps the full height.
+  const styleEl = document.createElement('style');
+  styleEl.textContent =
+    '.sos-wrap{flex-direction:column}.sos-toolbar{flex:none}' +
+    '@media (orientation:landscape){.sos-wrap{flex-direction:row}.sos-toolbar{flex-direction:column!important;padding:8px!important}.sos-toolbar span{display:none}}';
+  wrap.append(styleEl);
 
   // S / O selector bar
   const toolbar = document.createElement('div');
   toolbar.className = 'sos-toolbar';
   toolbar.style.cssText =
-    'display:flex;align-items:center;justify-content:center;gap:12px;padding:8px 12px;z-index:2;';
+    'display:flex;align-items:center;justify-content:center;gap:12px;padding:6px 12px;z-index:2;';
 
   const label = document.createElement('span');
   label.style.cssText = "font-family:'Patrick Hand',cursive;font-size:18px;color:#3b3b3b;";
@@ -53,7 +59,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
     const activeBg = viewer !== null ? penSoft(viewer) : 'rgba(29, 78, 216, 0.18)';
 
     const baseStyle =
-      "width:46px;height:42px;font-family:'Patrick Hand',cursive;font-size:26px;font-weight:bold;border-radius:8px;cursor:pointer;transition:all 0.15s ease;display:inline-flex;align-items:center;justify-content:center;";
+      "width:56px;height:48px;touch-action:manipulation;font-family:'Patrick Hand',cursive;font-size:26px;font-weight:bold;border-radius:8px;cursor:pointer;transition:all 0.15s ease;display:inline-flex;align-items:center;justify-content:center;";
 
     if (selectedLetter === 'S') {
       btnS.style.cssText = `${baseStyle}border:2.5px solid ${activeColor};background:${activeBg};color:${activeColor};box-shadow:0 1px 4px rgba(0,0,0,0.12);transform:scale(1.05);`;
@@ -258,6 +264,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 's' || e.key === 'S') {
       selectedLetter = 'S';
       updateButtons();

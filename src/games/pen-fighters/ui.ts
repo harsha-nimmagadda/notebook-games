@@ -61,17 +61,50 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   wrap.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
   ctx.mount.append(wrap);
 
+  /** True when the desk is drawn rotated 90 degrees (tall portrait screens), so it fills a phone. */
+  let rotated = false;
+  let curScale = 1;
+  /** Screen space kept free at the top / bottom for the badge and hint text. */
+  const TEXT_BAND = 26;
+
   const layout = (w: number, h: number, v: PFView) => {
-    const padWorld = 72;
+    const padWorld = 26;
     const worldW = v.initHw * 2 + padWorld * 2;
     const worldH = v.initHh * 2 + padWorld * 2;
-    const scale = Math.min(w / worldW, h / worldH);
-    return { scale, cx: w / 2, cy: h / 2 };
+    const availH = Math.max(1, h - TEXT_BAND * 2);
+    const flat = Math.min(w / worldW, availH / worldH);
+    const turned = Math.min(w / worldH, availH / worldW);
+    const rot = turned > flat * 1.08;
+    return { scale: rot ? turned : flat, cx: w / 2, cy: h / 2, rot };
   };
 
   const toWorld = (sx: number, sy: number, v: PFView) => {
-    const { scale, cx, cy } = layout(pc.w, pc.h, v);
-    return { x: (sx - cx) / scale, y: (sy - cy) / scale, scale };
+    const { scale, cx, cy, rot } = layout(pc.w, pc.h, v);
+    const dx = sx - cx;
+    const dy = sy - cy;
+    return rot ? { x: dy / scale, y: -dx / scale, scale } : { x: dx / scale, y: dy / scale, scale };
+  };
+
+  /** Draw screen-aligned (upright) content at a world point, even when the desk is rotated. */
+  const upright = (g: CanvasRenderingContext2D, x: number, y: number, fn: () => void) => {
+    g.save();
+    g.translate(x, y);
+    if (rotated) g.rotate(-Math.PI / 2);
+    fn();
+    g.restore();
+  };
+
+  let staticKey = '';
+  const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    const v = view;
+    if (!v) return;
+    const l = layout(w, h, v);
+    g.save();
+    g.translate(l.cx, l.cy);
+    if (l.rot) g.rotate(Math.PI / 2);
+    g.scale(l.scale, l.scale);
+    drawNotebook(g, v);
+    g.restore();
   };
 
   const samplePose = (v: PFView, elapsed: number): { poses: ({ x: number; y: number; a: number } | null)[]; done: boolean } => {
@@ -447,11 +480,9 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     // Power percentage readout
     const pct = Math.round(d.power * 100);
     const spinHint = Math.abs(d.hit) > 0.25 ? ' · spin' : '';
-    penText(g, `${pct}%${spinHint}`, ax + Math.cos(d.angle) * 18, ay + Math.sin(d.angle) * 18, {
-      size: 12,
-      color: ink,
-      seed: 99,
-    });
+    upright(g, ax + Math.cos(d.angle) * 22, ay + Math.sin(d.angle) * 22, () =>
+      penText(g, `${pct}%${spinHint}`, 0, 0, { size: 12 / Math.max(0.6, curScale), color: ink, seed: 99 }),
+    );
     g.restore();
   };
 
@@ -465,7 +496,9 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     g.fillRect(0, 0, w, h);
     g.restore();
 
-    const { scale, cx, cy } = layout(w, h, v);
+    const { scale, cx, cy, rot } = layout(w, h, v);
+    rotated = rot;
+    curScale = scale;
     const elapsed = v.replaying ? Math.max(0, now - replayStart) : 0;
 
     // Sync replay sound effects to elapsed animation clock
@@ -489,20 +522,10 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
     g.save();
     g.translate(cx, cy);
+    if (rot) g.rotate(Math.PI / 2);
     g.scale(scale, scale);
 
-    drawNotebook(g, v);
-
-    // Top status pill above notebook
-    const suddenDeath = v.moves >= v.suddenDeathAt;
-    const badge = suddenDeath
-      ? 'SUDDEN DEATH · Desk shrinking!'
-      : `Flick ${v.moves} / ${v.suddenDeathAt} (shrinks at ${v.suddenDeathAt})`;
-    penText(g, badge, 0, -v.initHh - 22, {
-      size: 13,
-      color: suddenDeath ? '#d32f2f' : PENCIL,
-      seed: 5,
-    });
+    // (The notebook itself lives in the cached static layer.)
 
     for (const o of v.obstacles) drawObstacle(g, o);
 
@@ -514,12 +537,9 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
           const alpha = 1 - dt / 360;
           const drift = 1 + dt * 0.0012;
           drawBallpointPen(g, fall.x * drift, fall.y * drift, fall.seat + dt * 0.01, fall.seat, false, 1, alpha * 0.7);
-          penText(g, 'OUT!', fall.x, fall.y - dt * 0.04, {
-            size: 14,
-            color: penColor(fall.seat),
-            alpha,
-            seed: fall.seat + 70,
-          });
+          upright(g, fall.x, fall.y - dt * 0.04, () =>
+            penText(g, 'OUT!', 0, 0, { size: 14 / Math.max(0.6, scale), color: penColor(fall.seat), alpha, seed: fall.seat + 70 }),
+          );
         }
       }
     }
@@ -566,20 +586,27 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       drawAimPreview(g, drag, viewer);
     }
 
-    // Helpful hint on early turns
+    g.restore();
+
+    // Screen-space text (always upright, readable at any scale)
+    const suddenDeath = v.moves >= v.suddenDeathAt;
+    const badge = suddenDeath ? 'SUDDEN DEATH · Desk shrinking!' : `Flick ${v.moves} · sudden death after ${v.suddenDeathAt}`;
+    penText(g, badge, w / 2, TEXT_BAND / 2 + 2, {
+      size: 13,
+      color: suddenDeath ? '#d32f2f' : PENCIL,
+      seed: 5,
+    });
     if (canAct && !drag && v.moves < 3) {
-      penText(g, 'Drag back from your pen to flick · ends add spin!', 0, v.initHh + 24, {
+      penText(g, 'Drag back from your pen to flick · ends add spin!', w / 2, h - TEXT_BAND / 2 - 2, {
         size: 13,
         color: PENCIL,
         alpha: 0.75,
         seed: 88,
       });
     }
-
-    g.restore();
   };
 
-  const pc = new PaperCanvas(wrap, draw);
+  const pc = new PaperCanvas(wrap, draw, drawStatic);
 
   /** Project a world point onto viewer's pen capsule; returns grab info if close enough. */
   const hitActivePen = (wx: number, wy: number, scale: number, v: PFView, seat: Seat): { hit: number; gx: number; gy: number } | null => {
@@ -593,7 +620,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const gx = p.x + ux * proj;
     const gy = p.y + uy * proj;
     const dist = Math.hypot(wx - gx, wy - gy);
-    const maxDist = Math.max(PEN_RADIUS + 14, 28 / Math.max(0.4, scale));
+    const maxDist = Math.max(PEN_RADIUS + 14, 32 / Math.max(0.4, scale));
     if (dist > maxDist) return null;
     return { hit: proj / PEN_HALF_LEN, gx, gy };
   };
@@ -612,7 +639,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
   const onDown = (e: PointerEvent) => {
     if (!canAct || viewer === null || !view || view.replaying) return;
-    if (viewer !== view.turn) return;
+    if (viewer !== view.turn || drag) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const pt = pc.point(e);
     const w = toWorld(pt.x, pt.y, view);
     const grab = hitActivePen(w.x, w.y, w.scale, view, viewer);
@@ -699,7 +727,12 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
         }
       }
 
+      const key = `${v.hw},${v.hh},${v.moves >= v.suddenDeathAt}`;
       view = v;
+      if (key !== staticKey) {
+        staticKey = key;
+        pc.invalidateStatic();
+      }
       viewer = who;
       canAct = act;
       if (!act) {

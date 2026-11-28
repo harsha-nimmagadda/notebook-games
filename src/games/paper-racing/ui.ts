@@ -221,13 +221,13 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         camX += dx * 0.24;
         camY += dy * 0.24;
         zoom += dz * 0.24;
-        pc.redraw();
+        pc.invalidateStatic();
         camRaf = requestAnimationFrame(step);
       } else {
         camX = targetCamX;
         camY = targetCamY;
         zoom = targetZoom;
-        pc.redraw();
+        pc.invalidateStatic();
       }
     };
     camRaf = requestAnimationFrame(step);
@@ -448,9 +448,6 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     g.scale(zoom, zoom);
     g.translate(-camX, -camY);
 
-    drawGraphGrid(g, w, h, track);
-    drawTrack(g, track);
-
     // Draw each car's dotted pen trail + dots.
     const animProg = progress(now, moveAnimStart, MOVE_MS);
     let activeDrawPos: Point | null = null;
@@ -592,7 +589,21 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     g.restore();
   };
 
-  const pc = new PaperCanvas(wrap, draw);
+  // Graph paper + track are baked into the static layer and rebuilt only when the camera moves.
+  const drawStaticLayer = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    const v = view;
+    if (!v) return;
+    const track = trackFor(v);
+    g.save();
+    g.translate(w / 2, h / 2);
+    g.scale(zoom, zoom);
+    g.translate(-camX, -camY);
+    drawGraphGrid(g, w, h, track);
+    drawTrack(g, track);
+    g.restore();
+  };
+
+  const pc = new PaperCanvas(wrap, draw, drawStaticLayer);
 
   controls.append(
     mkBtn('+', 'Zoom in', () => {
@@ -647,6 +658,11 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
 
   const onPointerDown = (e: PointerEvent) => {
     const p = pc.point(e);
+    try {
+      pc.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* synthetic pointer */
+    }
     pointers.set(e.pointerId, p);
     if (pointers.size === 1) {
       tapPointerId = e.pointerId;
@@ -679,7 +695,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
           targetCamY = camY;
           userPanned = true;
           hoverCand = -1;
-          pc.redraw();
+          pc.invalidateStatic();
         }
       } else if (pointers.size === 2) {
         const pts = Array.from(pointers.values());
@@ -696,7 +712,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         lastPinchDist = dist;
         lastPinchMid = mid;
         userPanned = true;
-        pc.redraw();
+        pc.invalidateStatic();
       }
       return;
     }
@@ -744,7 +760,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     targetCamX = camX;
     targetCamY = camY;
     userPanned = true;
-    pc.redraw();
+    pc.invalidateStatic();
   };
 
   pc.canvas.addEventListener('pointerdown', onPointerDown);
@@ -782,7 +798,9 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         // Detect which car moved or crashed for sound + segment animation.
         let movedSeat = prev.turn;
         for (let i = 0; i < v.cars.length; i++) {
-          if (v.cars[i]!.trail.length > prev.cars[i]!.trail.length) {
+          const a = v.cars[i]!.pos;
+          const b = prev.cars[i]!.pos;
+          if (a.x !== b.x || a.y !== b.y) {
             movedSeat = i;
             break;
           }
@@ -799,6 +817,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
       }
 
       view = v;
+      if (fresh) pc.invalidateStatic();
       viewer = who;
       canAct = act;
       if (!act) hoverCand = -1;

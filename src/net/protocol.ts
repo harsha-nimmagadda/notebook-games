@@ -74,7 +74,7 @@ export function parseLobby(x: unknown): Lobby | null {
 }
 
 function parseStart(x: unknown): MatchStart | null {
-  if (!isObj(x) || typeof x.game !== 'string' || x.game.length > 40 || !isObj(x.settings)) return null;
+  if (!isObj(x) || typeof x.game !== 'string' || x.game.length > 40 || !isObj(x.settings) || !smallJson(x.settings)) return null;
   if (!isInt(x.seat, 0, MAX_SLOTS - 1) || !isInt(x.match, 0, 1e9) || !Array.isArray(x.players)) return null;
   if (x.players.length < 1 || x.players.length > MAX_SLOTS) return null;
   const players: MatchStart['players'] = [];

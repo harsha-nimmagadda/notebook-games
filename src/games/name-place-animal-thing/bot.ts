@@ -46,12 +46,15 @@ export function getBotPlanForRound(
   return { targetCategories, words };
 }
 
+/** Seconds a bot "spends" writing each category (so bots feel human, but never outlast the round timer). */
+const PACE_MS: Record<BotLevel, number> = { easy: 7000, normal: 5000, hard: 3500 };
+
 export function botAction(
   s: NPATState,
   seat: Seat,
   level: BotLevel,
   _rng: Rng,
-  _now: number,
+  now: number,
 ): NPATAction | null {
   if (s.phase === 'writing') {
     if (s.submitted[seat]) return null;
@@ -65,41 +68,37 @@ export function botAction(
     );
 
     const currentDraft = { ...(s.drafts[seat] ?? {}) };
-    // How many target categories have been filled in the draft so far?
-    const filledCount = targetCategories.filter((c) => (currentDraft[c] ?? '').length > 0).length;
+    // Categories still to write (a category with no known word is skipped, never retried).
+    const pending = targetCategories.filter((c) => !(currentDraft[c] ?? '') && (words[c] ?? '') !== '');
+    const filledCount = targetCategories.length - pending.length;
 
-    // If STOP was called by someone else, immediately submit whatever we have
+    // Someone else called STOP: react after a short human-like pause, then hand in whatever is planned.
     if (s.stopper !== null) {
-      // Put in all planned words up to this point
+      if (now - s.stopStart < 700 + seat * 250) return null;
       for (const c of targetCategories) {
         if (!currentDraft[c]) currentDraft[c] = words[c] ?? '';
       }
       return { t: 'submit', answers: currentDraft };
     }
 
-    // Still drafting one by one
-    if (filledCount < targetCategories.length) {
-      const nextCategory = targetCategories[filledCount]!;
+    const roundMs = s.roundTimerMs > 0 ? s.roundTimerMs : Infinity;
+    const perCat = Math.min(PACE_MS[level] * (0.85 + ((seat * 37) % 30) / 100), (roundMs * 0.7) / Math.max(1, targetCategories.length));
+    const elapsed = now - s.roundStart;
+
+    if (pending.length > 0) {
+      // Not "written" yet: wait (null = asked again on the next tick).
+      if (elapsed < perCat * (filledCount + 1)) return null;
+      const nextCategory = pending[0]!;
       currentDraft[nextCategory] = words[nextCategory] ?? '';
-
-      // If this was the last category to fill:
-      if (filledCount + 1 >= targetCategories.length) {
-        // Can we call STOP?
-        const allFilled = s.categories.every((c) => (currentDraft[c] ?? '').trim().length > 0);
-        if (allFilled && (level === 'hard' || (level === 'normal' && s.stopper === null))) {
-          return { t: 'stop', answers: currentDraft };
-        }
-        return { t: 'submit', answers: currentDraft };
-      }
-
       return { t: 'draft', answers: currentDraft };
     }
 
-    // All target categories already drafted
+    // All planned categories are drafted: finish.
     const allFilled = s.categories.every((c) => (currentDraft[c] ?? '').trim().length > 0);
-    if (allFilled && s.stopper === null && (level === 'hard' || level === 'normal')) {
+    if (allFilled && (level === 'hard' || level === 'normal')) {
       return { t: 'stop', answers: currentDraft };
     }
+    if (elapsed < perCat * (targetCategories.length + 0.5)) return null;
     return { t: 'submit', answers: currentDraft };
   }
 
@@ -109,13 +108,15 @@ export function botAction(
       if (seat === ch.targetSeat) return null;
       if (ch.votes[seat] !== undefined) return null;
 
-      // "bots vote 'valid' if the answer is in their dictionary"
+      // Bots vote 'valid' if the answer is in their dictionary.
       const targetWord = s.decisions[ch.targetSeat]?.[ch.category]?.text ?? '';
       const valid = isWordInDictionary(ch.category, targetWord);
       return { t: 'vote', valid };
     }
 
     if (!s.ready[seat]) {
+      // Give humans a moment to read the table before bots click ready.
+      if (now - s.reviewStart < 2500 + seat * 400) return null;
       return { t: 'ready' };
     }
     return null;

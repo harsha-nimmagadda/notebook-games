@@ -97,3 +97,27 @@ describe('net (memory hub)', () => {
     expect(closed).toBe(false);
   });
 });
+
+describe('chunking / protocol hardening', () => {
+  it('drops a chunked message whose chunks disagree about n', async () => {
+    const [a, b] = createMemoryPair({ raw: true });
+    const { withChunking } = await import('../src/net/transport');
+    const rx = withChunking(b);
+    const got: unknown[] = [];
+    rx.onMessage = (m) => got.push(m);
+    a.send({ __c: 1, i: 0, n: 3, d: '{"t":' });
+    a.send({ __c: 1, i: 1, n: 2, d: '"x"}' }); // n changed: would complete early
+    await tick();
+    expect(got).toEqual([]);
+    a.send({ __c: 2, i: 0, n: 1, d: '{"ok":1}' });
+    await tick();
+    expect(got).toEqual([{ ok: 1 }]);
+  });
+
+  it('rejects a match start with oversized settings', async () => {
+    const { parseToGuest } = await import('../src/net/protocol');
+    const base = { t: 'start', start: { game: 'x', settings: {}, seat: 0, match: 1, players: [{ seat: 0, name: 'A', kind: 'human' }], view: {} } };
+    expect(parseToGuest(base)).not.toBeNull();
+    expect(parseToGuest({ ...base, start: { ...base.start, settings: { big: 'x'.repeat(250_000) } } })).toBeNull();
+  });
+});

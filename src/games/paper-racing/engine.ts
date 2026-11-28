@@ -7,6 +7,7 @@ import { botMove } from './bot';
 import {
   advanceGates,
   getTrack,
+  isPointOnTrack,
   isSegmentOnTrack,
   TRACK_IDS,
   trackDistanceToFinish,
@@ -14,6 +15,9 @@ import {
   type Track,
   type TrackId,
 } from './tracks';
+
+/** Trails are cosmetic; only the newest points are kept so views stay small (a few KB) in long races. */
+export const MAX_TRAIL = 40;
 
 export type CrashPenalty = 0 | 1 | 2 | 3; // 0 = out of the race, 1..3 = lose N turns
 
@@ -233,7 +237,7 @@ export function applyMove(s: PRState, seat: Seat, a: PRAction): PRState | null {
       ...car,
       pos: chosen.next,
       vel: chosen.vel,
-      trail: [...car.trail, chosen.next],
+      trail: [...(car.trail.length >= MAX_TRAIL ? car.trail.slice(car.trail.length - MAX_TRAIL + 1) : car.trail), chosen.next],
       lapsDone: gates.lapsDone,
       cp: gates.cp,
       finished,
@@ -263,23 +267,30 @@ export function applyMove(s: PRState, seat: Seat, a: PRAction): PRState | null {
 }
 
 function isPoint(x: unknown, maxX: number, maxY: number): x is Point {
-  return isObj(x) && isInt(x.x, -50, maxX + 50) && isInt(x.y, -50, maxY + 50);
+  return isObj(x) && isInt(x.x, 0, maxX) && isInt(x.y, 0, maxY);
 }
 
-function parseCar(x: unknown, cols: number, rows: number, laps: number, numCp: number): CarState | null {
+function parseCar(x: unknown, track: Track, laps: number): CarState | null {
   if (!isObj(x)) return null;
-  if (!isPoint(x.pos, cols, rows)) return null;
+  const cols = track.cols;
+  const rows = track.rows;
+  const numCp = track.checkpoints.length;
+  if (!isPoint(x.pos, cols, rows) || !isPointOnTrack(track, x.pos)) return null;
   if (!isObj(x.vel) || !isInt(x.vel.x, -40, 40) || !isInt(x.vel.y, -40, 40)) return null;
-  if (!Array.isArray(x.trail) || x.trail.length < 1 || x.trail.length > 5000) return null;
+  if (!Array.isArray(x.trail) || x.trail.length < 1 || x.trail.length > MAX_TRAIL) return null;
   const trail: Point[] = [];
   for (const p of x.trail) {
     if (!isPoint(p, cols, rows)) return null;
     trail.push({ x: p.x, y: p.y });
   }
+  const last = trail[trail.length - 1]!;
+  if (last.x !== x.pos.x || last.y !== x.pos.y) return null;
   if (!isInt(x.lapsDone, 0, laps) || !isInt(x.cp, 0, numCp)) return null;
   if (!isInt(x.skipTurns, 0, 3) || !isInt(x.crashes, 0, 5000)) return null;
   if (typeof x.out !== 'boolean' || typeof x.finished !== 'boolean') return null;
-  if (typeof x.finishDist !== 'number' || !Number.isFinite(x.finishDist)) return null;
+  if (x.finished && (x.out || x.lapsDone !== laps)) return null;
+  if (!x.finished && x.lapsDone >= laps) return null;
+  if (typeof x.finishDist !== 'number' || !Number.isFinite(x.finishDist) || Math.abs(x.finishDist) > 100) return null;
   return {
     pos: { x: x.pos.x, y: x.pos.y },
     vel: { x: x.vel.x, y: x.vel.y },
@@ -304,7 +315,7 @@ export function parseView(x: unknown): PRView | null {
   if (!Array.isArray(x.cars) || x.cars.length !== x.n) return null;
   const cars: CarState[] = [];
   for (const c of x.cars) {
-    const parsed = parseCar(c, track.cols, track.rows, x.laps, track.checkpoints.length);
+    const parsed = parseCar(c, track, x.laps);
     if (!parsed) return null;
     cars.push(parsed);
   }
@@ -313,8 +324,18 @@ export function parseView(x: unknown): PRView | null {
   let winners: Seat[] | null = null;
   if (x.winners !== null) {
     if (!Array.isArray(x.winners) || x.winners.length > x.n) return null;
-    for (const w of x.winners) if (!isInt(w, 0, x.n - 1)) return null;
+    for (const w of x.winners) {
+      if (!isInt(w, 0, x.n - 1) || !cars[w]!.finished) return null;
+    }
     winners = x.winners.slice();
+    if (new Set(winners).size !== winners.length) return null;
+  }
+  const seen = new Set<number>();
+  for (const c of cars) {
+    if (c.out) continue;
+    const k = c.pos.y * (track.cols + 1) + c.pos.x;
+    if (seen.has(k)) return null;
+    seen.add(k);
   }
   if (!isInt(x.moves, 0, 100_000)) return null;
   return {

@@ -38,6 +38,7 @@ const isChunk = (x: unknown): x is Chunk => {
 export function withChunking(raw: Transport): Transport {
   let nextId = 1;
   let partId = -1;
+  let partN = 0;
   let parts: string[] = [];
   const t: Transport = {
     onMessage: null,
@@ -48,7 +49,9 @@ export function withChunking(raw: Transport): Transport {
       if (json === undefined) return;
       if (json.length <= CHUNK_CHARS) return raw.send(data);
       if (json.length > MAX_ASSEMBLED_CHARS) {
-        t.onError?.(Object.assign(new Error(`Message too big (${json.length} chars)`), { type: 'message-too-big' }));
+        const err = Object.assign(new Error(`Message too big (${json.length} chars)`), { type: 'message-too-big' });
+        if (t.onError) t.onError(err);
+        else console.warn('[net]', err.message);
         return;
       }
       const id = nextId++;
@@ -61,9 +64,10 @@ export function withChunking(raw: Transport): Transport {
     if (!isChunk(data)) return t.onMessage?.(data);
     if (data.i === 0) {
       partId = data.__c;
+      partN = data.n;
       parts = [];
     }
-    if (data.__c !== partId || data.i !== parts.length) {
+    if (data.__c !== partId || data.n !== partN || data.i !== parts.length) {
       partId = -1; // out of sequence: drop this message
       parts = [];
       return;

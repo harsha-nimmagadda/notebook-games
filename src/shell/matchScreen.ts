@@ -53,7 +53,7 @@ export class MatchScreen {
   private results: ModalHandle | null = null;
   private resultsTimer: ReturnType<typeof setTimeout> | null = null;
   private wasOver = false;
-  private lastToAct = '';
+  private lastToAct: string | null = null;
   private destroyed = false;
   private keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && this.opts.chat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
@@ -155,6 +155,9 @@ export class MatchScreen {
     // Pass-the-device curtain for hidden-info pass-and-play.
     if (this.hiddenPassAndPlay && !over && persp !== null && this.revealedFor !== persp) {
       this.showCurtain(persp);
+    } else if (this.hiddenPassAndPlay && !over && persp === null) {
+      // Nobody local has had the device yet (a bot moves first): never show the omniscient view.
+      this.showWaiting();
     } else {
       this.curtain.hidden = true;
       this.stage.hidden = false;
@@ -164,7 +167,7 @@ export class MatchScreen {
     this.renderStrip(vsum, persp);
     this.statusEl.textContent = vsum.status ?? (over ? 'Game over' : this.turnText(sum.toAct));
     const toActKey = sum.toAct.join(',');
-    if (!over && toActKey !== this.lastToAct && localToAct.length > 0 && localSeats.length < this.opts.players.length) sfx.play('turn');
+    if (!over && this.lastToAct !== null && toActKey !== this.lastToAct && localToAct.length > 0 && localSeats.length < this.opts.players.length) sfx.play('turn');
     this.lastToAct = toActKey;
 
     if (over && !this.wasOver) this.finish(sum.outcome!);
@@ -207,6 +210,12 @@ export class MatchScreen {
     name.style.color = penColor(seat);
     this.curtain.replaceChildren(h('div', { class: 'curtain-card' }, h('p', { class: 'curtain-big' }, 'Pass the notebook to ', name), h('p', { class: 'dim', text: 'Everyone else: no peeking!' }), btn));
     setTimeout(() => btn.focus(), 30);
+  }
+
+  private showWaiting(): void {
+    this.stage.hidden = true;
+    this.curtain.hidden = false;
+    this.curtain.replaceChildren(h('div', { class: 'curtain-card' }, h('p', { class: 'curtain-big', text: 'Waiting for the computer…' })));
   }
 
   private renderStrip(sum: ViewSummary, persp: Seat | null): void {

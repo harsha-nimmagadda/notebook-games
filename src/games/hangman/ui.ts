@@ -39,7 +39,8 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      flex-wrap: wrap;
+      gap: 4px 8px;
       padding: 4px 8px;
       font-size: 1.05rem;
       border-bottom: 1px dashed rgba(59, 59, 59, 0.25);
@@ -517,7 +518,10 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         const waiting = document.createElement('div');
         waiting.className = 'hangman-setting-card';
         const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
-        waiting.innerHTML = `<p style="margin:0;font-size:1.15rem;font-weight:600;">Waiting for <b>${setterName}</b> to set a secret word...</p>`;
+        const waitP = document.createElement('p');
+        waitP.style.cssText = 'margin:0;font-size:1.15rem;font-weight:600;';
+        waitP.textContent = `Waiting for ${setterName} to set a secret word...`;
+        waiting.append(waitP);
         controls.append(waiting);
       }
       return;
@@ -646,7 +650,9 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       nextBtn.type = 'button';
       nextBtn.className = 'btn primary';
       nextBtn.textContent = v.round + 1 < v.totalRounds ? 'Next Round' : 'Finish Game';
+      nextBtn.disabled = !(canAct && viewer !== null && viewer === v.setter);
       nextBtn.onclick = () => {
+        if (nextBtn.disabled) return;
         ctx.act({ type: 'nextRound' });
       };
 
@@ -666,7 +672,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
 
   // Physical keyboard listener
   const onKeyDown = (e: KeyboardEvent) => {
-    if (!canAct || !view) return;
+    if (!canAct || !view || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
       return;
     }

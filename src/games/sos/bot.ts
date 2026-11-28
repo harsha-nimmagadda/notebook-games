@@ -16,6 +16,9 @@ export interface CandidateMove {
   score: number;
 }
 
+/** Max empty cells for the hard bot's opponent-safe-move lookahead (keeps a move well under ~100 ms). */
+const TEMPO_MAX_EMPTY = 36;
+
 const ALL_LETTERS: readonly SOSLetter[] = ['S', 'O'];
 
 
@@ -204,6 +207,7 @@ function hardMove(s: SOSState, rng: Rng): SOSAction {
   const candidates = getCandidateMoves(s.grid, s.size, s.turn);
   const scoring = candidates.filter((m) => m.score > 0);
   const nextSeat = (s.turn + 1) % s.n;
+  const emptyCells = s.grid.reduce((n, c) => n + (c === '' ? 1 : 0), 0);
 
   if (scoring.length > 0) {
     if (!s.extraTurn) {
@@ -256,7 +260,8 @@ function hardMove(s: SOSState, rng: Rng): SOSAction {
 
     // Number of safe moves left for the opponent
     let oppSafeMoves = 0;
-    if (oppGiveaway === 0) {
+    // Tempo lookahead is O(cells^3): only worth (and affordable) once the board is fairly full.
+    if (oppGiveaway === 0 && emptyCells <= TEMPO_MAX_EMPTY) {
       const oppCandidates = getCandidateMoves(nextGrid, s.size, nextSeat);
       for (const om of oppCandidates) {
         const g2 = applyMoveToGrid(nextGrid, s.size, om.row, om.col, om.letter);

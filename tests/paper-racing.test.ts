@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/paper-racing';
-import { applyMove, candidatesFor, DEFAULT_SETTINGS, init, parseSettings, type PRSettings, type PRState } from '../src/games/paper-racing/engine';
-import { getTrack, isDrivableTrack, isPointOnTrack, isSegmentOnTrack, TRACK_IDS } from '../src/games/paper-racing/tracks';
+import { applyMove, candidatesFor, DEFAULT_SETTINGS, init, MAX_TRAIL, parseSettings, type PRSettings, type PRState } from '../src/games/paper-racing/engine';
+import { advanceGates, getTrack, isDrivableTrack, isPointOnTrack, isSegmentOnTrack, TRACK_IDS } from '../src/games/paper-racing/tracks';
 import { makeRng } from '../src/games/rng';
 import type { BotLevel, PlayerInfo } from '../src/games/types';
 import { MatchRunner } from '../src/shell/runner';
@@ -265,5 +265,70 @@ describe('paper racing bots', () => {
     expect(maxHardMs).toBeLessThanOrEqual(50);
     expect(hardWins).toBeGreaterThanOrEqual(6);
     expect(hardTotalRounds).toBeLessThan(easyTotalRounds);
+  });
+});
+
+
+describe('paper racing regressions', () => {
+  it('random tracks are really procedural (not the clover fallback) and differ by seed', () => {
+    const clover = getTrack('clover', 1);
+    const sigs = new Set<string>();
+    for (let seed = 1; seed <= 12; seed++) {
+      const t = getTrack('random', seed * 7919);
+      expect(JSON.stringify(t.outer)).not.toBe(JSON.stringify(clover.outer));
+      sigs.add(JSON.stringify(t.outer));
+    }
+    expect(sigs.size).toBe(12);
+  });
+
+  it('checkpoints only count when crossed in the forward direction', () => {
+    const track = getTrack('oval', 1);
+    const gate = track.checkpoints[0]!;
+    const dir = track.gateDirs[0]!;
+    const mid = { x: (gate[0].x + gate[1].x) / 2, y: (gate[0].y + gate[1].y) / 2 };
+    const before = { x: mid.x - dir.x * 2, y: mid.y - dir.y * 2 };
+    const after = { x: mid.x + dir.x * 2, y: mid.y + dir.y * 2 };
+    expect(advanceGates(track, before, after, 0, 1, 0).cp).toBe(1);
+    expect(advanceGates(track, after, before, 0, 1, 0).cp).toBe(0);
+  });
+
+  it('apply never mutates its input state', () => {
+    const s = init(players(3), DEFAULT_SETTINGS, 3, 0);
+    const snap = JSON.stringify(s);
+    const n = applyMove(s, 0, { ax: 1, ay: 0 });
+    expect(n).not.toBeNull();
+    expect(JSON.stringify(s)).toBe(snap);
+  });
+
+  it('keeps trails capped so a long 6-car race view stays small', () => {
+    const ps = players(6, true, 'hard');
+    let s = init(ps, { track: 'hairpin', laps: 3, crashTurns: 1 }, 99, 0);
+    const rng = makeRng(5);
+    let steps = 0;
+    let maxView = 0;
+    while (s.winners === null && steps < 2000) {
+      s = applyMove(s, s.turn, game.engine.bot(s, s.turn, 'hard', rng, 0)!)!;
+      steps++;
+      maxView = Math.max(maxView, JSON.stringify(game.engine.view(s, null)).length);
+    }
+    expect(s.winners).not.toBeNull();
+    for (const c of s.cars) expect(c.trail.length).toBeLessThanOrEqual(MAX_TRAIL);
+    expect(maxView).toBeLessThan(6000);
+    expect(game.engine.parseView(JSON.parse(JSON.stringify(game.engine.view(s, null))))).not.toBeNull();
+  });
+
+  it('parseView rejects inconsistent cars', () => {
+    const s = init(players(3), DEFAULT_SETTINGS, 12, 0);
+    const v = JSON.parse(JSON.stringify(game.engine.view(s, null)));
+    const withCar = (i: number, patch: object) => ({ ...v, cars: v.cars.map((c: object, k: number) => (k === i ? { ...c, ...patch } : c)) });
+    expect(game.engine.parseView(v)).not.toBeNull();
+    expect(game.engine.parseView(withCar(0, { pos: { x: -3, y: 4 } }))).toBeNull();
+    expect(game.engine.parseView(withCar(0, { pos: { x: 0, y: 0 }, trail: [{ x: 0, y: 0 }] }))).toBeNull(); // off track
+    expect(game.engine.parseView(withCar(0, { trail: [{ x: 1, y: 1 }] }))).toBeNull(); // trail end != pos
+    expect(game.engine.parseView(withCar(0, { pos: v.cars[1].pos, trail: v.cars[1].trail }))).toBeNull(); // shared point
+    expect(game.engine.parseView(withCar(0, { finished: true }))).toBeNull();
+    expect(game.engine.parseView(withCar(0, { trail: new Array(MAX_TRAIL + 1).fill(v.cars[0].pos) }))).toBeNull();
+    expect(game.engine.parseView({ ...v, winners: [0, 0] })).toBeNull();
+    expect(game.engine.parseView({ ...v, winners: [0] })).toBeNull(); // winner not finished
   });
 });

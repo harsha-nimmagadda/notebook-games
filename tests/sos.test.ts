@@ -6,6 +6,7 @@ import {
   isOver,
   type SOSState,
 } from '../src/games/sos/engine';
+import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { MatchRunner } from '../src/shell/runner';
 
@@ -280,5 +281,37 @@ describe('SOS engine', () => {
 
     // Expect hard to beat easy in at least 9 out of 12 games
     expect(hardWins).toBeGreaterThanOrEqual(9);
+  });
+
+  it('view is a deep copy and plain JSON', () => {
+    const s = init(players(2), { size: 5, extraTurn: true, turnSec: 0 }, 3, 0);
+    const v = game.engine.view(s, 0);
+    expect(v.grid).not.toBe(s.grid);
+    expect(JSON.parse(JSON.stringify(v))).toEqual(v);
+    v.grid[0] = 'S';
+    expect(s.grid[0]).toBe('');
+  });
+
+  it('parseView rejects forged lines and inconsistent owners', () => {
+    let s = init(players(2), { size: 5, extraTurn: true, turnSec: 0 }, 3, 0);
+    s = { ...s, turn: 0 };
+    for (const [r, c, l] of [[0, 0, 'S'], [0, 1, 'O'], [0, 2, 'S']] as const) s = applyMove({ ...s, turn: 0 }, r, c, l, 0)!;
+    const v = game.engine.view(s, null);
+    expect(v.lines.length).toBe(1);
+    expect(game.engine.parseView(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    const bad = { r1: 0, c1: 0, r2: 3, c2: 3, r3: 4, c3: 4, seat: 0 };
+    expect(game.engine.parseView({ ...v, lines: [bad] })).toBeNull();
+    expect(game.engine.parseView({ ...v, lines: [{ ...v.lines[0]!, r2: 1 }] })).toBeNull();
+    const owners = v.owners.slice();
+    owners[10] = 1; // owner on an empty cell
+    expect(game.engine.parseView({ ...v, owners })).toBeNull();
+  });
+
+  it('hard bot answers quickly on an empty 10x10 / 6-player board', () => {
+    const s = init(players(6, true), { size: 10, extraTurn: true, turnSec: 0 }, 1, 0);
+    const t0 = performance.now();
+    const a = game.engine.bot(s, s.turn, 'hard', makeRng(1), 0)!;
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect(applyMove(s, a.row, a.col, a.letter, 0)).not.toBeNull();
   });
 });

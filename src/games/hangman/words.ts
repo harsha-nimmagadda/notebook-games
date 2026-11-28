@@ -24,7 +24,7 @@ export function validateSecret(rawWord: unknown, rawCategory?: unknown): Validat
   if (!trimmed) {
     return { valid: false, error: 'Word cannot be empty.' };
   }
-  if (!/^[A-Z ]+$/.test(trimmed)) {
+  if (!/^[A-Za-z\s]+$/.test(rawWord) || !/^[A-Z ]+$/.test(trimmed)) {
     return { valid: false, error: 'Word may only contain letters and spaces.' };
   }
   const letterCount = trimmed.replace(/ /g, '').length;

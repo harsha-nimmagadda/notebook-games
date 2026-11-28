@@ -221,6 +221,26 @@ function finishReplay(s: PFState): PFState {
     }
   }
 
+  // Safety net: never hand the turn to a pen that cannot act (would stall the match).
+  if (aliveCount > 1) {
+    const cur = pens[nextTurn]!;
+    if (cur.lives <= 0 || !cur.onDesk) {
+      const idx = pens.findIndex((p) => p.lives > 0 && p.onDesk);
+      if (idx >= 0) {
+        nextTurn = idx;
+      } else {
+        const idx2 = pens.findIndex((p) => p.lives > 0);
+        const p = pens[idx2]!;
+        p.x = round1(clamp(p.spawnX, -hw + 14, hw - 14));
+        p.y = round1(clamp(p.spawnY, -hh + 14, hh - 14));
+        p.a = p.spawnA;
+        p.onDesk = true;
+        p.blockedTurns = 0;
+        nextTurn = idx2;
+      }
+    }
+  }
+
   return {
     ...s,
     hw,
@@ -242,13 +262,15 @@ function isFiniteNum(x: unknown, min: number, max: number): x is number {
 
 function parseAction(x: unknown): PFAction | null {
   if (!isObj(x)) return null;
-  if (!isFiniteNum(x.hit, -1, 1)) return null;
-  if (!isFiniteNum(x.angle, -Math.PI * 2, Math.PI * 2)) return null;
-  if (!isFiniteNum(x.power, MIN_POWER, 1)) return null;
+  const { hit, angle, power } = x;
+  // Reject NaN / Infinity / non-numbers; clamp everything else into the legal range.
+  if (typeof hit !== 'number' || !Number.isFinite(hit)) return null;
+  if (typeof angle !== 'number' || !Number.isFinite(angle)) return null;
+  if (typeof power !== 'number' || !Number.isFinite(power)) return null;
   return {
-    hit: round3(x.hit),
-    angle: round3(wrapAngle(x.angle)),
-    power: round3(x.power),
+    hit: round3(clamp(hit, -1, 1)),
+    angle: round3(wrapAngle(angle)),
+    power: round3(clamp(power, MIN_POWER, 1)),
   };
 }
 
@@ -336,6 +358,7 @@ function parseView(x: unknown): PFView | null {
   for (let i = 0; i < n; i++) {
     const p = parsePen(x.pens[i], i);
     if (!p) return null;
+    if (p.lives > maxLives) return null;
     pens.push(p);
   }
   if (!Array.isArray(x.obstacles) || x.obstacles.length > 4) return null;

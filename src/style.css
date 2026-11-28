@@ -412,3 +412,28 @@ input, select, textarea, button { font-family: var(--font); }
 .game-name { font-size: 1.4rem; font-weight: 700; }
 .room-code { font-family: var(--font); }
 .segmented { flex-wrap: wrap; } .seg { flex: 1 0 auto; min-width: 3.2em; }
+
+/* ---- small screens (360x640 portrait, short landscape) ---- */
+.mbar-title h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 480px) {
+  .mbar { gap: 6px; padding-left: 8px; padding-right: 8px; }
+  .mbar-title h2 { font-size: 1.25rem; }
+  .mbar-btns { gap: 4px; }
+  .seat { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .seat-kind { grid-column: 2; grid-row: 2; }
+  .seat .btn.tiny { grid-column: 3; grid-row: 1; }
+  .curtain-big { font-size: 1.5rem; }
+  .gamepage-top .card-icon { width: 84px; height: 84px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .mbar { padding-top: calc(4px + env(safe-area-inset-top)); padding-bottom: 2px; }
+  .mbar-title h2 { font-size: 1.2rem; }
+  .mbar-status { font-size: .95rem; }
+  .strip { padding: 2px 10px 4px; gap: 4px; flex-wrap: nowrap; overflow-x: auto; justify-content: flex-start; }
+  .strip .chip { min-height: 26px; padding: 2px 8px; font-size: .9rem; flex: none; }
+  .home { justify-content: flex-start; padding-top: 12px; gap: 10px; }
+  .logo { font-size: 2.2rem; }
+  .tagline { display: none; }
+  .curtain-big { font-size: 1.4rem; }
+  .card-icon { width: 64px; height: 64px; }
+}

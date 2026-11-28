@@ -76,6 +76,9 @@ export interface SimResult {
 export const DT = 1 / 120;
 export const MAX_STEPS = 420; // 3.5 seconds at 120 Hz
 export const FRAME_STRIDE = 4; // 30 fps keyframes
+/** Max distance (px) any point of a pen may travel per physics substep (pen width is 15). */
+const MAX_STEP_TRAVEL = 7;
+const MAX_SUBSTEPS = 3;
 
 export const PEN_HALF_LEN = 32;
 export const PEN_RADIUS = 7.5;
@@ -747,7 +750,18 @@ export function simulateFlick(
 
   for (let step = 1; step <= maxSteps; step++) {
     lastStep = step;
-    const { collided } = stepWorld(pens, obstacles, DT, true);
+    // Substep fast bodies (spinning tips can move ~10 px per 1/120 s) so pens cannot tunnel through each other.
+    let fastest = 0;
+    for (const p of pens) {
+      if (!p.onDesk) continue;
+      const sp = Math.hypot(p.vx, p.vy) + Math.abs(p.omega) * PEN_HALF_LEN;
+      if (sp > fastest) fastest = sp;
+    }
+    const subs = clamp(Math.ceil((fastest * DT) / MAX_STEP_TRAVEL), 1, MAX_SUBSTEPS);
+    let collided = false;
+    for (let k = 0; k < subs; k++) {
+      if (stepWorld(pens, obstacles, DT / subs, true).collided) collided = true;
+    }
     const tMs = Math.round(step * DT * 1000);
 
     if (record && collided && tMs - lastHitT >= 60 && hits.length < 24) {

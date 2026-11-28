@@ -17,10 +17,11 @@ export const CATEGORY_LABELS: Record<CategoryId, string> = {
 
 export function normalizeWord(word: string): string {
   return word
-    .trim()
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '');
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function checkFirstLetter(word: string, letter: string): boolean {

@@ -391,3 +391,68 @@ describe('battleship bot matches and hard bot benchmark', () => {
     expect(avgHard).toBeLessThan(avgEasy * 0.8);
   });
 });
+
+describe('battleship review regressions', () => {
+  const setup = (n: number, over: Record<string, unknown> = {}) => {
+    const settings = parseSettings(over);
+    const rng = makeRng(5);
+    let s = init(makePlayers(n), settings, 9, 0);
+    for (let i = 0; i < n; i++) {
+      s = game.engine.apply(s, i, { type: 'ready', fleet: generateRandomFleet(settings.gridSize, settings.allowTouch, rng) }, 0)!;
+    }
+    return s;
+  };
+
+  it('placement summary has no misleading scores', () => {
+    const s0 = init(makePlayers(2), parseSettings({}), 1, 0);
+    expect(game.engine.summary(game.engine.view(s0, 0)).scores).toBeUndefined();
+  });
+
+  it('opponent hit records do not leak shipId of ships still afloat', () => {
+    let s = setup(2);
+    const ship = s.fleets[1]!.ships[0]!;
+    const c = getShipCells(ship)[0]!;
+    s = game.engine.apply(s, 0, { type: 'shoot', target: 1, row: c.row, col: c.col }, 0)!;
+    const v = game.engine.view(s, 0);
+    expect(v.opponents[0]!.shotsReceived[0]!.hit).toBe(true);
+    expect(v.opponents[0]!.shotsReceived[0]!.shipId).toBeUndefined();
+  });
+
+  it('game-over view excludes the viewer from opponents and round-trips with allFleets and feedback', () => {
+    let s = setup(2, { gridSize: 8, extraShotOnHit: true });
+    for (const ship of s.fleets[1]!.ships) {
+      for (const c of getShipCells(ship)) {
+        s = game.engine.apply(s, 0, { type: 'shoot', target: 1, row: c.row, col: c.col }, 0) ?? s;
+      }
+    }
+    expect(s.phase).toBe('over');
+    const v = game.engine.view(s, 1);
+    expect(v.opponents.map((o) => o.seat)).toEqual([0]);
+    const parsed = game.engine.parseView(JSON.parse(JSON.stringify(v)))!;
+    expect(parsed).toEqual(v);
+    expect(parsed.allFleets).toBeDefined();
+    expect(parsed.lastFeedback).toBeDefined();
+  });
+
+  it('parseView and parseAction reject malformed untrusted input', () => {
+    const s = setup(2);
+    const v = JSON.parse(JSON.stringify(game.engine.view(s, 0)));
+    expect(game.engine.parseView({ ...v, opponents: [v.opponents[0], v.opponents[0]] })).toBeNull();
+    expect(game.engine.parseView({ ...v, myFleet: { ...v.myFleet, ships: [{ ...v.myFleet.ships[0], col: 9, horizontal: true }] } })).toBeNull();
+    expect(game.engine.parseView({ ...v, lastFeedback: { shooter: 9 } })).toBeNull();
+    expect(game.engine.parseAction({ type: 'shoot', target: 5, row: 0, col: 0 })).toBeNull();
+    expect(game.engine.parseAction({ type: 'ready', fleet: new Array(50).fill({}) })).toBeNull();
+  });
+
+  it('apply rejects illegal actions and does not mutate input', () => {
+    let s = init(makePlayers(2), parseSettings({}), 1, 0);
+    expect(game.engine.apply(s, 0, { type: 'shoot', target: 1, row: 0, col: 0 }, 0)).toBeNull(); // during placement
+    s = setup(2);
+    const before = JSON.stringify(s);
+    expect(game.engine.apply(s, 0, { type: 'shoot', target: 0, row: 0, col: 0 }, 0)).toBeNull(); // own board
+    expect(game.engine.apply(s, 1, { type: 'shoot', target: 0, row: 0, col: 0 }, 0)).toBeNull(); // wrong seat
+    const s2 = game.engine.apply(s, 0, { type: 'shoot', target: 1, row: 0, col: 0 }, 0)!;
+    expect(JSON.stringify(s)).toBe(before);
+    expect(s2).not.toBe(s);
+  });
+});

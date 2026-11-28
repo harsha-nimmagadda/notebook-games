@@ -326,14 +326,14 @@ export function init(players: PlayerInfo[], settings: BSSettings, seed: number, 
 export function parseAction(x: unknown): BSAction | null {
   if (!isObj(x) || typeof x.type !== 'string') return null;
   if (x.type === 'ready') {
-    if (!Array.isArray(x.fleet)) return null;
+    if (!Array.isArray(x.fleet) || x.fleet.length > CLASSIC_FLEET.length) return null;
     const fleet: PlacedShip[] = [];
     for (const item of x.fleet) {
       if (!isObj(item)) return null;
-      if (!isInt(item.id, 0, 10)) return null;
-      if (typeof item.name !== 'string') return null;
-      if (!isInt(item.size, 1, 10)) return null;
-      if (!isInt(item.row, 0, 10) || !isInt(item.col, 0, 10)) return null;
+      if (!isInt(item.id, 0, CLASSIC_FLEET.length - 1)) return null;
+      if (typeof item.name !== 'string' || item.name.length > 20) return null;
+      if (!isInt(item.size, 1, 5)) return null;
+      if (!isInt(item.row, 0, 9) || !isInt(item.col, 0, 9)) return null;
       if (typeof item.horizontal !== 'boolean') return null;
       fleet.push({
         id: item.id,
@@ -347,8 +347,8 @@ export function parseAction(x: unknown): BSAction | null {
     return { type: 'ready', fleet };
   }
   if (x.type === 'shoot') {
-    if (!isInt(x.target, 0, 6)) return null;
-    if (!isInt(x.row, 0, 10) || !isInt(x.col, 0, 10)) return null;
+    if (!isInt(x.target, 0, 3)) return null;
+    if (!isInt(x.row, 0, 9) || !isInt(x.col, 0, 9)) return null;
     return { type: 'shoot', target: x.target, row: x.row, col: x.col };
   }
   return null;
@@ -513,19 +513,29 @@ export function apply(s: BSState, seat: Seat, a: BSAction, _now: number): BSStat
   return null;
 }
 
+/** Shots on an opponent board without the ship id of hits on ships that are still afloat (it would link hit cells). */
+function redactShots(f: PlayerFleetState): ShotRecord[] {
+  const sunkIds = new Set(getSunkShips(f).map((sh) => sh.id));
+  return f.shotsReceived.map((sh) =>
+    sh.shipId !== undefined && !sunkIds.has(sh.shipId) ? { row: sh.row, col: sh.col, hit: sh.hit, shooter: sh.shooter } : sh,
+  );
+}
+
 export function view(s: BSState, viewer: Seat | null): BSView {
   const isOver = s.phase === 'over';
   const isOmniscient = viewer === null || isOver;
 
   if (isOmniscient) {
-    const opponents: OpponentView[] = s.fleets.map((f) => ({
-      seat: f.seat,
-      ready: f.ready,
-      eliminated: f.eliminated,
-      shipsAfloat: countShipsAfloat(f),
-      shotsReceived: f.shotsReceived,
-      sunkShips: getSunkShips(f),
-    }));
+    const opponents: OpponentView[] = s.fleets
+      .filter((f) => viewer === null || f.seat !== viewer)
+      .map((f) => ({
+        seat: f.seat,
+        ready: f.ready,
+        eliminated: f.eliminated,
+        shipsAfloat: countShipsAfloat(f),
+        shotsReceived: f.shotsReceived,
+        sunkShips: getSunkShips(f),
+      }));
     return {
       gridSize: s.gridSize,
       allowTouch: s.allowTouch,
@@ -554,7 +564,7 @@ export function view(s: BSState, viewer: Seat | null): BSView {
       ready: f.ready,
       eliminated: f.eliminated,
       shipsAfloat: countShipsAfloat(f),
-      shotsReceived: f.shotsReceived,
+      shotsReceived: redactShots(f),
       sunkShips: getSunkShips(f),
     }));
 
@@ -576,6 +586,73 @@ export function view(s: BSState, viewer: Seat | null): BSView {
   };
 }
 
+function parseShips(x: unknown, gridSize: number): PlacedShip[] | null {
+  if (!Array.isArray(x) || x.length > CLASSIC_FLEET.length) return null;
+  const ships: PlacedShip[] = [];
+  const ids = new Set<number>();
+  for (const ship of x) {
+    if (!isObj(ship)) return null;
+    if (!isInt(ship.id, 0, CLASSIC_FLEET.length - 1) || ids.has(ship.id)) return null;
+    ids.add(ship.id);
+    if (typeof ship.name !== 'string' || ship.name.length > 20 || !isInt(ship.size, 1, 5)) return null;
+    if (!isInt(ship.row, 0, gridSize - 1) || !isInt(ship.col, 0, gridSize - 1)) return null;
+    if (typeof ship.horizontal !== 'boolean') return null;
+    if ((ship.horizontal ? ship.col : ship.row) + ship.size > gridSize) return null;
+    ships.push({ id: ship.id, name: ship.name, size: ship.size, row: ship.row, col: ship.col, horizontal: ship.horizontal });
+  }
+  return ships;
+}
+
+function parseShots(x: unknown, gridSize: number, n: number): ShotRecord[] | null {
+  if (!Array.isArray(x) || x.length > gridSize * gridSize) return null;
+  const seen = new Set<number>();
+  const out: ShotRecord[] = [];
+  for (const sh of x) {
+    if (!isObj(sh)) return null;
+    if (!isInt(sh.row, 0, gridSize - 1) || !isInt(sh.col, 0, gridSize - 1)) return null;
+    if (typeof sh.hit !== 'boolean' || !isInt(sh.shooter, 0, n - 1)) return null;
+    const key = sh.row * 16 + sh.col;
+    if (seen.has(key)) return null;
+    seen.add(key);
+    out.push({
+      row: sh.row,
+      col: sh.col,
+      hit: sh.hit,
+      shooter: sh.shooter,
+      shipId: isInt(sh.shipId, 0, CLASSIC_FLEET.length - 1) ? sh.shipId : undefined,
+    });
+  }
+  return out;
+}
+
+function parseFleetState(x: unknown, gridSize: number, n: number): PlayerFleetState | null {
+  if (!isObj(x)) return null;
+  if (!isInt(x.seat, 0, n - 1)) return null;
+  if (typeof x.ready !== 'boolean' || typeof x.eliminated !== 'boolean') return null;
+  const ships = parseShips(x.ships, gridSize);
+  const shotsReceived = parseShots(x.shotsReceived, gridSize, n);
+  if (!ships || !shotsReceived) return null;
+  return { seat: x.seat, ready: x.ready, eliminated: x.eliminated, ships, shotsReceived };
+}
+
+function parseFeedback(x: unknown, gridSize: number, n: number): ShotFeedback | undefined | null {
+  if (x === undefined || x === null) return undefined;
+  if (!isObj(x)) return null;
+  if (!isInt(x.shooter, 0, n - 1) || !isInt(x.target, 0, n - 1)) return null;
+  if (!isInt(x.row, 0, gridSize - 1) || !isInt(x.col, 0, gridSize - 1) || typeof x.hit !== 'boolean') return null;
+  if (x.sunkShipName !== undefined && (typeof x.sunkShipName !== 'string' || x.sunkShipName.length > 20)) return null;
+  if (x.eliminatedSeat !== undefined && !isInt(x.eliminatedSeat, 0, n - 1)) return null;
+  return {
+    shooter: x.shooter,
+    target: x.target,
+    row: x.row,
+    col: x.col,
+    hit: x.hit,
+    sunkShipName: x.sunkShipName as string | undefined,
+    eliminatedSeat: x.eliminatedSeat as number | undefined,
+  };
+}
+
 export function parseView(x: unknown): BSView | null {
   if (!isObj(x)) return null;
   const { gridSize, n, phase, turn, moves, salvo, extraShotOnHit, allowTouch } = x;
@@ -584,50 +661,23 @@ export function parseView(x: unknown): BSView | null {
   if (phase !== 'placement' && phase !== 'battle' && phase !== 'over') return null;
   if (!isInt(turn, 0, n - 1) || !isInt(moves, 0, 1e6)) return null;
   if (typeof salvo !== 'boolean' || typeof extraShotOnHit !== 'boolean' || typeof allowTouch !== 'boolean') return null;
-  if (!isInt(x.shotsRemaining, 0, 20)) return null;
+  if (!isInt(x.shotsRemaining, 0, 100)) return null;
 
   const viewer = x.viewer === null ? null : isInt(x.viewer, 0, n - 1) ? x.viewer : null;
   if (x.viewer !== null && viewer === null) return null;
 
-  if (!Array.isArray(x.opponents)) return null;
+  if (!Array.isArray(x.opponents) || x.opponents.length > n) return null;
   const opponents: OpponentView[] = [];
+  const oppSeats = new Set<number>();
   for (const opp of x.opponents) {
     if (!isObj(opp)) return null;
-    if (!isInt(opp.seat, 0, n - 1)) return null;
+    if (!isInt(opp.seat, 0, n - 1) || oppSeats.has(opp.seat) || opp.seat === viewer) return null;
+    oppSeats.add(opp.seat);
     if (typeof opp.ready !== 'boolean' || typeof opp.eliminated !== 'boolean') return null;
-    if (!isInt(opp.shipsAfloat, 0, 10)) return null;
-    if (!Array.isArray(opp.shotsReceived) || !Array.isArray(opp.sunkShips)) return null;
-
-    const shotsReceived: ShotRecord[] = [];
-    for (const sh of opp.shotsReceived) {
-      if (!isObj(sh)) return null;
-      if (!isInt(sh.row, 0, gridSize - 1) || !isInt(sh.col, 0, gridSize - 1)) return null;
-      if (typeof sh.hit !== 'boolean' || !isInt(sh.shooter, 0, n - 1)) return null;
-      shotsReceived.push({
-        row: sh.row,
-        col: sh.col,
-        hit: sh.hit,
-        shooter: sh.shooter,
-        shipId: isInt(sh.shipId, 0, 10) ? sh.shipId : undefined,
-      });
-    }
-
-    const sunkShips: PlacedShip[] = [];
-    for (const ship of opp.sunkShips) {
-      if (!isObj(ship)) return null;
-      if (!isInt(ship.id, 0, 10) || typeof ship.name !== 'string' || !isInt(ship.size, 1, 10)) return null;
-      if (!isInt(ship.row, 0, gridSize - 1) || !isInt(ship.col, 0, gridSize - 1)) return null;
-      if (typeof ship.horizontal !== 'boolean') return null;
-      sunkShips.push({
-        id: ship.id,
-        name: ship.name,
-        size: ship.size,
-        row: ship.row,
-        col: ship.col,
-        horizontal: ship.horizontal,
-      });
-    }
-
+    if (!isInt(opp.shipsAfloat, 0, CLASSIC_FLEET.length)) return null;
+    const shotsReceived = parseShots(opp.shotsReceived, gridSize, n);
+    const sunkShips = parseShips(opp.sunkShips, gridSize);
+    if (!shotsReceived || !sunkShips) return null;
     opponents.push({
       seat: opp.seat,
       ready: opp.ready,
@@ -640,48 +690,24 @@ export function parseView(x: unknown): BSView | null {
 
   let myFleet: PlayerFleetState | null = null;
   if (x.myFleet !== null && x.myFleet !== undefined) {
-    if (!isObj(x.myFleet)) return null;
-    if (!isInt(x.myFleet.seat, 0, n - 1)) return null;
-    if (typeof x.myFleet.ready !== 'boolean' || typeof x.myFleet.eliminated !== 'boolean') return null;
-    if (!Array.isArray(x.myFleet.ships) || !Array.isArray(x.myFleet.shotsReceived)) return null;
-    const ships: PlacedShip[] = [];
-    for (const ship of x.myFleet.ships) {
-      if (!isObj(ship)) return null;
-      if (!isInt(ship.id, 0, 10) || typeof ship.name !== 'string' || !isInt(ship.size, 1, 10)) return null;
-      if (!isInt(ship.row, 0, gridSize - 1) || !isInt(ship.col, 0, gridSize - 1)) return null;
-      if (typeof ship.horizontal !== 'boolean') return null;
-      ships.push({
-        id: ship.id,
-        name: ship.name,
-        size: ship.size,
-        row: ship.row,
-        col: ship.col,
-        horizontal: ship.horizontal,
-      });
+    myFleet = parseFleetState(x.myFleet, gridSize, n);
+    if (!myFleet) return null;
+  }
+
+  let allFleets: PlayerFleetState[] | undefined;
+  if (x.allFleets !== undefined) {
+    if (!Array.isArray(x.allFleets) || x.allFleets.length !== n) return null;
+    allFleets = [];
+    for (const f of x.allFleets) {
+      const pf = parseFleetState(f, gridSize, n);
+      if (!pf || pf.seat !== allFleets.length) return null;
+      allFleets.push(pf);
     }
-    const shotsReceived: ShotRecord[] = [];
-    for (const sh of x.myFleet.shotsReceived) {
-      if (!isObj(sh)) return null;
-      if (!isInt(sh.row, 0, gridSize - 1) || !isInt(sh.col, 0, gridSize - 1)) return null;
-      if (typeof sh.hit !== 'boolean' || !isInt(sh.shooter, 0, n - 1)) return null;
-      shotsReceived.push({
-        row: sh.row,
-        col: sh.col,
-        hit: sh.hit,
-        shooter: sh.shooter,
-        shipId: isInt(sh.shipId, 0, 10) ? sh.shipId : undefined,
-      });
-    }
-    myFleet = {
-      seat: x.myFleet.seat,
-      ready: x.myFleet.ready,
-      eliminated: x.myFleet.eliminated,
-      ships,
-      shotsReceived,
-    };
   }
 
   const winner = x.winner === null || x.winner === undefined ? null : isInt(x.winner, 0, n - 1) ? x.winner : null;
+  const lastFeedback = parseFeedback(x.lastFeedback, gridSize, n);
+  if (lastFeedback === null) return null;
 
   return {
     gridSize,
@@ -695,7 +721,9 @@ export function parseView(x: unknown): BSView | null {
     viewer,
     myFleet,
     opponents,
+    ...(allFleets ? { allFleets } : {}),
     winner,
+    ...(lastFeedback ? { lastFeedback } : {}),
     moves,
   };
 }
@@ -704,19 +732,15 @@ export function summary(v: BSView): ViewSummary {
   // Placement phase: everyone not ready is in toAct
   if (v.phase === 'placement') {
     const toAct: Seat[] = [];
-    const scores: number[] = new Array(v.n).fill(0);
     if (v.myFleet) {
-      scores[v.myFleet.seat] = v.myFleet.ready ? 1 : 0;
       if (!v.myFleet.ready) toAct.push(v.myFleet.seat);
     }
     for (const opp of v.opponents) {
-      scores[opp.seat] = opp.ready ? 1 : 0;
       if (!opp.ready && !toAct.includes(opp.seat)) toAct.push(opp.seat);
     }
     toAct.sort((a, b) => a - b);
     return {
       toAct,
-      scores,
       status: 'Fleet placement',
       outcome: null,
     };

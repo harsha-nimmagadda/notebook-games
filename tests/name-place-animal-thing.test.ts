@@ -111,10 +111,10 @@ describe('Name, Place, Animal, Thing', () => {
       expect(v1.answers[1]).toEqual({ name: 'Arthur', place: 'Athens', animal: 'Ape', thing: 'Axe' });
       expect(v1.answers[2]).toBeNull();
 
-      // Check omniscient view (seat = null)
+      // The null view must not leak drafts while the round is open either
       const vAll = game.engine.view(s, null);
-      expect(vAll.answers[0]).not.toBeNull();
-      expect(vAll.answers[1]).not.toBeNull();
+      expect(vAll.answers.every((a) => a === null)).toBe(true);
+      expect(JSON.stringify(vAll)).not.toContain('Alice');
     });
 
     it('reveals all answers once in review phase', () => {
@@ -387,15 +387,19 @@ describe('Name, Place, Animal, Thing', () => {
   });
 
   describe('Full bot-vs-bot games', () => {
+    const clock = { t: 1000 };
     it.each([2, 5])('bots finish a %i-player match in manual mode', async (n) => {
       const r = new MatchRunner(
         game,
         players(n, true),
         { categorySet: 'classic', rounds: 3, roundSec: 30, rareLetters: false },
-        { manual: true },
+        { manual: true, now: () => clock.t },
       );
 
-      for (let i = 0; i < 800 && !r.over; i++) {
+      for (let i = 0; i < 4000 && !r.over; i++) {
+        clock.t += 500;
+        r.tick();
+        await Promise.resolve();
         await Promise.resolve();
       }
 
@@ -415,16 +419,132 @@ describe('Name, Place, Animal, Thing', () => {
         game,
         players(3, true),
         { categorySet: 'extended', rounds: 2, roundSec: 30, rareLetters: true },
-        { manual: true },
+        { manual: true, now: () => clock.t },
       );
 
-      for (let i = 0; i < 800 && !r.over; i++) {
+      for (let i = 0; i < 4000 && !r.over; i++) {
+        clock.t += 500;
+        r.tick();
+        await Promise.resolve();
         await Promise.resolve();
       }
 
       expect(r.over).toBe(true);
       const st = r.state as NPATState;
       expect(st.phase).toBe('gameover');
+      r.stop();
+    });
+  });
+
+  describe('Review fixes', () => {
+    const base = (n: number) => {
+      let s = init(players(n), { categorySet: 'classic', rounds: 3, roundSec: 60, rareLetters: false }, 7, 1000);
+      s = { ...s, letter: 'A' };
+      return s;
+    };
+    const full = (n: string, p: string, a: string, t: string) => ({ name: n, place: p, animal: a, thing: t });
+
+    it('stop countdown works even when the stop happens at now=0', () => {
+      let s = init(players(2), { categorySet: 'classic', rounds: 3, roundSec: 0, rareLetters: false }, 7, 0);
+      s = { ...s, letter: 'A' };
+      s = game.engine.apply(s, 0, { t: 'stop', answers: full('Alice', 'Athens', 'Ant', 'Axe') }, 0)!;
+      expect(game.engine.tick!(s, 6000)?.phase).toBe('review');
+    });
+
+    it('apply never mutates its input (challenge resolution)', () => {
+      let s = base(3);
+      s = game.engine.apply(s, 0, { t: 'submit', answers: full('Alice', 'Athens', 'Ant', 'Axe') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'submit', answers: full('Anna', 'Athens', 'Ape', 'Arrow') }, 1100)!;
+      s = game.engine.apply(s, 2, { t: 'submit', answers: full('Adam', 'Austin', 'Asp', 'Ash') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'challenge', targetSeat: 0, category: 'name' }, 1200)!;
+      const before = JSON.stringify(s);
+      const next = game.engine.apply(s, 2, { t: 'vote', valid: false }, 1300)!;
+      expect(JSON.stringify(s)).toBe(before);
+      expect(next.decisions[0]!.name.valid).toBe(false);
+      const t = game.engine.tick!(s, 1200 + 9000)!;
+      expect(JSON.stringify(s)).toBe(before);
+      expect(t.activeChallenge).toBeNull();
+    });
+
+    it('cannot challenge an answer already invalid (wrong letter)', () => {
+      let s = base(3);
+      s = game.engine.apply(s, 0, { t: 'submit', answers: full('Bob', 'Athens', 'Ant', 'Axe') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'submit', answers: full('Anna', 'Athens', 'Ape', 'Arrow') }, 1100)!;
+      s = game.engine.apply(s, 2, { t: 'submit', answers: full('Adam', 'Austin', 'Asp', 'Ash') }, 1100)!;
+      expect(game.engine.apply(s, 1, { t: 'challenge', targetSeat: 0, category: 'name' }, 1200)).toBeNull();
+    });
+
+    it('2-player challenge cannot zero a dictionary word', () => {
+      let s = base(2);
+      s = game.engine.apply(s, 0, { t: 'submit', answers: full('Alice', 'Athens', 'Ant', 'Zzzzz') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'submit', answers: full('Anna', 'Austin', 'Ape', 'Arrow') }, 1100)!;
+      const ok = game.engine.apply(s, 1, { t: 'challenge', targetSeat: 0, category: 'name' }, 1200)!;
+      expect(ok.decisions[0]!.name.valid).toBe(true);
+      expect(ok.decisions[0]!.name.score).toBe(10);
+    });
+
+    it('rejects votes on own answer, duplicate votes and drafting after submit', () => {
+      let s = base(3);
+      s = game.engine.apply(s, 0, { t: 'submit', answers: full('Alice', 'Athens', 'Ant', 'Axe') }, 1100)!;
+      expect(game.engine.apply(s, 0, { t: 'draft', answers: full('X', 'X', 'X', 'X') }, 1200)).toBeNull();
+      s = game.engine.apply(s, 1, { t: 'submit', answers: full('Anna', 'Athens', 'Ape', 'Arrow') }, 1100)!;
+      s = game.engine.apply(s, 2, { t: 'submit', answers: full('Adam', 'Austin', 'Asp', 'Ash') }, 1100)!;
+      expect(game.engine.apply(s, 0, { t: 'draft', answers: full('X', 'X', 'X', 'X') }, 1200)).toBeNull();
+      s = game.engine.apply(s, 1, { t: 'challenge', targetSeat: 0, category: 'name' }, 1200)!;
+      expect(game.engine.apply(s, 0, { t: 'vote', valid: true }, 1300)).toBeNull();
+      expect(game.engine.apply(s, 1, { t: 'vote', valid: true }, 1300)).toBeNull();
+    });
+
+    it('caps answer length and ignores unknown keys', () => {
+      const a = parseAction({ t: 'draft', answers: { name: 'A'.repeat(500), __proto__: 'x', evil: 'y' } })!;
+      expect((a as any).answers.name.length).toBeLessThanOrEqual(40);
+      expect(Object.keys((a as any).answers)).toEqual(['name']);
+      const s = game.engine.apply(base(2), 0, { t: 'draft', answers: { name: 'A'.repeat(500) } }, 1100)!;
+      expect(s.drafts[0]!.name.length).toBeLessThanOrEqual(40);
+    });
+
+    it('treats whitespace variants as the same word', () => {
+      expect(normalizeWord('  New   York ')).toBe('new york');
+      let s = base(2);
+      s = game.engine.apply(s, 0, { t: 'submit', answers: full('Alice', 'Ann  Arbor', 'Ant', 'Axe') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'submit', answers: full('Anna', 'ann arbor', 'Ape', 'Arrow') }, 1100)!;
+      expect(s.decisions[0]!.place.score).toBe(5);
+      expect(s.decisions[1]!.place.score).toBe(5);
+    });
+
+    it('parseView validates decisions, categories, letter and challenge', () => {
+      let s = base(3);
+      s = game.engine.apply(s, 0, { t: 'submit', answers: full('Alice', 'Athens', 'Ant', 'Axe') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'submit', answers: full('Anna', 'Athens', 'Ape', 'Arrow') }, 1100)!;
+      s = game.engine.apply(s, 2, { t: 'submit', answers: full('Adam', 'Austin', 'Asp', 'Ash') }, 1100)!;
+      s = game.engine.apply(s, 1, { t: 'challenge', targetSeat: 0, category: 'name' }, 1200)!;
+      const v = JSON.parse(JSON.stringify(game.engine.view(s, 2)));
+      expect(game.engine.parseView(v)).toEqual(game.engine.view(s, 2));
+      const bad = (f: (x: any) => void) => {
+        const c = JSON.parse(JSON.stringify(v));
+        f(c);
+        return game.engine.parseView(c);
+      };
+      expect(bad((c) => (c.decisions = null))).toBeNull();
+      expect(bad((c) => (c.decisions[0].name.score = 'x'))).toBeNull();
+      expect(bad((c) => (c.decisions[0].name = null))).toBeNull();
+      expect(bad((c) => (c.letter = 'a'))).toBeNull();
+      expect(bad((c) => (c.categories = ['name', 'nope']))).toBeNull();
+      expect(bad((c) => (c.answers[1] = null))).toBeNull();
+      expect(bad((c) => (c.answers[0].name = 5))).toBeNull();
+      expect(bad((c) => (c.activeChallenge.votedSeats = ['a']))).toBeNull();
+      expect(bad((c) => (c.activeChallenge.category = 'food'))).toBeNull();
+      expect(bad((c) => (c.round = 3))).toBeNull();
+    });
+
+    it('bots pace themselves and never block a round without a timer', () => {
+      const r = new MatchRunner(game, players(3, true), { categorySet: 'classic', rounds: 3, roundSec: 0, rareLetters: false }, { manual: true, now: () => 1000 });
+      const st = r.state as NPATState;
+      for (let seat = 0; seat < 3; seat++) {
+        expect(game.engine.bot(st, seat, 'hard', {} as any, 1000)).toBeNull(); // still "writing"
+      }
+      const late = game.engine.bot(st, 0, 'easy', {} as any, 1000 + 60_000);
+      expect(late).not.toBeNull();
       r.stop();
     });
   });

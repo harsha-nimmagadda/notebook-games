@@ -2,7 +2,7 @@ import { HAND_FONT, penColor, PENCIL } from '../../paper/pen';
 import { clear, h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
 import { CATEGORY_LABELS } from './dictionary';
-import type { NPATAction, NPATSettings, NPATView } from './engine';
+import { MAX_ANSWER_LEN, type NPATAction, type NPATSettings, type NPATView } from './engine';
 
 const STYLE_ID = 'npat-game-styles';
 
@@ -90,7 +90,6 @@ function ensureStyles(): void {
     .npat-table {
       width: 100%;
       border-collapse: collapse;
-      min-width: 520px;
     }
     .npat-table th {
       padding: 8px 10px;
@@ -287,8 +286,56 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     draftTimeout = setTimeout(sendDraft, 180);
   };
 
+  let pillEl: HTMLElement | null = null;
+  let fillEl: HTMLElement | null = null;
+
+  /** Local countdown description for the current view (all values are remaining-ms counted from when this device saw them). */
+  const timerInfo = (v: NPATView): { text: (remainS: number) => string; urgent: (remainS: number) => boolean; totalMs: number; seenAt: number; bar: boolean; danger: boolean } | null => {
+    if (v.phase === 'writing') {
+      if (v.stopper !== null) {
+        const stopperName = ctx.players[v.stopper]?.name ?? `P${v.stopper}`;
+        return { text: (r) => `${stopperName} called STOP! ${r}s left`, urgent: () => true, totalMs: v.stopCountdownMs || 5000, seenAt: stopSeenAt, bar: true, danger: true };
+      }
+      if (v.roundTimerMs > 0) {
+        return { text: (r) => `Round time: ${r}s`, urgent: (r) => r <= 10, totalMs: v.roundTimerMs, seenAt: roundSeenAt, bar: true, danger: false };
+      }
+      return { text: () => 'Writing Phase', urgent: () => false, totalMs: 0, seenAt: 0, bar: false, danger: false };
+    }
+    if (v.phase === 'review') {
+      if (v.activeChallenge !== null) {
+        return { text: (r) => `Vote time: ${r}s`, urgent: () => true, totalMs: v.activeChallenge.challengeTimerMs || 8000, seenAt: challengeSeenAt, bar: false, danger: false };
+      }
+      if (v.reviewTimerMs > 0) {
+        return { text: (r) => `Next round in: ${r}s`, urgent: () => false, totalMs: v.reviewTimerMs, seenAt: reviewSeenAt, bar: true, danger: false };
+      }
+      return { text: () => 'Review Phase', urgent: () => false, totalMs: 0, seenAt: 0, bar: false, danger: false };
+    }
+    return { text: () => 'Match Over', urgent: () => false, totalMs: 0, seenAt: 0, bar: false, danger: false };
+  };
+
+  const updateTimers = () => {
+    if (!view || !pillEl) return;
+    const info = timerInfo(view);
+    if (!info) return;
+    const elapsed = info.totalMs > 0 ? performance.now() - info.seenAt : 0;
+    const remainS = info.totalMs > 0 ? Math.max(0, Math.ceil((info.totalMs - elapsed) / 1000)) : 0;
+    const txt = info.text(remainS);
+    if (pillEl.textContent !== txt) pillEl.textContent = txt;
+    pillEl.classList.toggle('urgent', info.urgent(remainS));
+    if (fillEl && info.totalMs > 0) {
+      const pct = Math.max(0, Math.min(100, 100 - (elapsed / info.totalMs) * 100));
+      fillEl.style.width = `${pct}%`;
+      fillEl.classList.toggle('danger', info.danger || pct < 20);
+    }
+  };
+
   const render = () => {
     if (destroyed || !view) return;
+    // Remember which input has focus so a re-render (new view from the host) does not drop the player's typing.
+    const active = document.activeElement as HTMLInputElement | null;
+    const focusCat = active && container.contains(active) ? active.dataset?.cat : undefined;
+    const selStart = focusCat ? active!.selectionStart : null;
+    const selEnd = focusCat ? active!.selectionEnd : null;
     clear(container);
 
     const v = view;
@@ -299,41 +346,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     const letterBox = h('div', { class: 'npat-letter-badge' }, h('span', { text: `Letter:` }), letterStamp);
 
     const statusPill = h('div', { class: 'npat-timer-pill' });
-    if (v.phase === 'writing') {
-      if (v.stopper !== null) {
-        statusPill.classList.add('urgent');
-        const elapsed = (performance.now() - stopSeenAt) / 1000;
-        const total = (v.stopCountdownMs || 5000) / 1000;
-        const remain = Math.max(0, Math.ceil(total - elapsed));
-        const stopperName = ctx.players[v.stopper]?.name ?? `P${v.stopper}`;
-        statusPill.textContent = `🛑 ${stopperName} called STOP! ${remain}s left`;
-      } else if (v.roundTimerMs > 0) {
-        const elapsed = (performance.now() - roundSeenAt) / 1000;
-        const total = v.roundTimerMs / 1000;
-        const remain = Math.max(0, Math.ceil(total - elapsed));
-        statusPill.textContent = `⏳ Round time: ${remain}s`;
-        if (remain <= 10) statusPill.classList.add('urgent');
-      } else {
-        statusPill.textContent = `✍️ Writing Phase`;
-      }
-    } else if (v.phase === 'review') {
-      if (v.activeChallenge !== null) {
-        statusPill.classList.add('urgent');
-        const elapsed = (performance.now() - challengeSeenAt) / 1000;
-        const total = (v.activeChallenge.challengeTimerMs || 8000) / 1000;
-        const remain = Math.max(0, Math.ceil(total - elapsed));
-        statusPill.textContent = `⚖️ Vote time: ${remain}s`;
-      } else if (v.reviewTimerMs > 0) {
-        const elapsed = (performance.now() - reviewSeenAt) / 1000;
-        const total = v.reviewTimerMs / 1000;
-        const remain = Math.max(0, Math.ceil(total - elapsed));
-        statusPill.textContent = `⏱️ Next round in: ${remain}s`;
-      } else {
-        statusPill.textContent = `📋 Review Phase`;
-      }
-    } else {
-      statusPill.textContent = `🏆 Match Over`;
-    }
+    pillEl = statusPill;
+    fillEl = null;
 
     const roundText = h('div', {
       text: `Round ${v.round + 1} of ${v.totalRounds}`,
@@ -343,29 +357,12 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     const headerBar = h('div', { class: 'npat-header-bar' }, letterBox, roundText, statusPill);
     container.append(headerBar);
 
-    // Timer Progress Bar
-    if (v.phase === 'writing' && v.stopper !== null) {
-      const elapsed = performance.now() - stopSeenAt;
-      const pct = Math.max(0, Math.min(100, 100 - (elapsed / (v.stopCountdownMs || 5000)) * 100));
-      const fill = h('div', { class: 'npat-progress-bar-fill danger', attrs: { style: `width: ${pct}%;` } });
-      const bar = h('div', { class: 'npat-progress-bar-bg' }, fill);
-      container.append(bar);
-    } else if (v.phase === 'writing' && v.roundTimerMs > 0) {
-      const elapsed = performance.now() - roundSeenAt;
-      const pct = Math.max(0, Math.min(100, 100 - (elapsed / v.roundTimerMs) * 100));
-      const fill = h('div', {
-        class: `npat-progress-bar-fill${pct < 20 ? ' danger' : ''}`,
-        attrs: { style: `width: ${pct}%;` },
-      });
-      const bar = h('div', { class: 'npat-progress-bar-bg' }, fill);
-      container.append(bar);
-    } else if (v.phase === 'review' && v.activeChallenge === null && v.reviewTimerMs > 0) {
-      const elapsed = performance.now() - reviewSeenAt;
-      const pct = Math.max(0, Math.min(100, 100 - (elapsed / v.reviewTimerMs) * 100));
-      const fill = h('div', { class: 'npat-progress-bar-fill', attrs: { style: `width: ${pct}%;` } });
-      const bar = h('div', { class: 'npat-progress-bar-bg' }, fill);
-      container.append(bar);
+    // Timer progress bar (filled in by updateTimers, which runs every frame without rebuilding the DOM)
+    if (timerInfo(v) !== null && timerInfo(v)!.bar) {
+      fillEl = h('div', { class: 'npat-progress-bar-fill' });
+      container.append(h('div', { class: 'npat-progress-bar-bg' }, fillEl));
     }
+    updateTimers();
 
     // 2. Active Challenge Banner (if present in review)
     if (v.phase === 'review' && v.activeChallenge !== null) {
@@ -440,7 +437,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
     // 3. Main Notebook Sheet
     const sheet = h('div', { class: 'npat-sheet' });
-    const table = h('table', { class: 'npat-table' });
+    const table = h('table', { class: 'npat-table', attrs: { style: `min-width: ${130 + 120 * v.categories.length}px;` } });
 
     // Table Header
     const ths: HTMLElement[] = [h('th', { text: 'Player' })];
@@ -484,7 +481,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
                   placeholder: `${v.letter}...`,
                   value: localDraft[cat] ?? '',
                   style: `color: ${color};`,
-                  maxlength: '40',
+                  maxlength: String(MAX_ANSWER_LEN),
+                  'data-cat': cat,
                 },
                 on: {
                   input: (e) => {
@@ -708,31 +706,55 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
     sheet.append(actionsRow);
     container.append(sheet);
+
+    if (focusCat) {
+      const el = container.querySelector<HTMLInputElement>(`input[data-cat="${focusCat}"]`);
+      if (el) {
+        el.focus();
+        try {
+          el.setSelectionRange(selStart, selEnd);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
   };
 
-  // Timer animation loop
+  // Timer animation loop: only touches the countdown text/bar, never rebuilds inputs or buttons.
   const animFrame = () => {
     if (destroyed) return;
-    if (view && (view.phase === 'writing' || (view.phase === 'review' && view.activeChallenge === null))) {
-      render();
-    }
+    updateTimers();
     animRaf = requestAnimationFrame(animFrame);
   };
 
+  let draftsBySeat: Record<number, Record<string, string>> = {};
+  let lastSeat = -1;
+
   const update = (newView: NPATView, newViewer: Seat | null, newCanAct: boolean): void => {
+    // Flush an unsent draft for the previous viewer before the seat or view changes under it.
+    if (draftTimeout) {
+      clearTimeout(draftTimeout);
+      draftTimeout = null;
+      sendDraft();
+    }
     view = newView;
     viewer = newViewer;
     canAct = newCanAct;
 
-    // Detect new round -> reset local draft
+    // New round -> forget all local drafts
     if (newView.roundSeq !== lastRoundSeq) {
       lastRoundSeq = newView.roundSeq;
       roundSeenAt = performance.now();
-      localDraft = {};
-      const seat = viewer ?? (ctx.localSeats.length > 0 ? ctx.localSeats[0]! : 0);
-      if (newView.answers[seat]) {
-        localDraft = { ...(newView.answers[seat] ?? {}) };
-      }
+      draftsBySeat = {};
+      lastSeat = -1;
+    }
+
+    // Per-seat local draft (pass & play shares one UI between several seats)
+    const seat = viewer ?? (ctx.localSeats.length > 0 ? ctx.localSeats[0]! : 0);
+    if (seat !== lastSeat || !draftsBySeat[seat]) {
+      lastSeat = seat;
+      draftsBySeat[seat] ??= { ...(newView.answers[seat] ?? {}) };
+      localDraft = draftsBySeat[seat]!;
       lastDraftSent = JSON.stringify(localDraft);
     }
 
@@ -754,16 +776,6 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
       challengeSeenAt = performance.now();
     }
 
-    // Keep localDraft in sync if incoming view has our answers and we have none
-    const mySeat = viewer ?? (ctx.localSeats.length > 0 ? ctx.localSeats[0]! : 0);
-    if (newView.answers[mySeat]) {
-      for (const [k, v] of Object.entries(newView.answers[mySeat]!)) {
-        if (!localDraft[k] && v) {
-          localDraft[k] = v;
-        }
-      }
-    }
-
     render();
 
     // Start timer RAF if not already running
@@ -775,6 +787,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
   const destroy = (): void => {
     destroyed = true;
     if (draftTimeout) clearTimeout(draftTimeout);
+    draftTimeout = null;
     if (animRaf) cancelAnimationFrame(animRaf);
     clear(container);
     container.remove();

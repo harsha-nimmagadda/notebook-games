@@ -104,6 +104,8 @@ export interface TTTState {
   bestOf: 1 | 3 | 5;
   round: number;
   roundStarter: Seat;
+  /** Who starts the next round (decided when a round ends, so the view can show it). */
+  nextStarter: Seat;
   board: number[];
   turn: Seat;
   scores: [number, number];
@@ -155,6 +157,7 @@ export function init(_players: PlayerInfo[], settings: TTTSettings, seed: number
     bestOf: settings.bestOf,
     round: 0,
     roundStarter: starter,
+    nextStarter: ((starter + 1) % 2) as Seat,
     board: new Array<number>(size * size).fill(-1),
     turn: starter,
     scores: [0, 0],
@@ -171,8 +174,7 @@ export function init(_players: PlayerInfo[], settings: TTTSettings, seed: number
 
 export function startNextRound(s: TTTState, _now: number): TTTState {
   if (!s.roundOver || isMatchOver(s)) return s;
-  const r = makeRng(s.rng);
-  const nextStarter = getNextStarter(s, r);
+  const nextStarter = s.nextStarter;
 
   return {
     ...s,
@@ -187,7 +189,6 @@ export function startNextRound(s: TTTState, _now: number): TTTState {
     roundOverAt: 0,
     moves: s.moves + 1,
     lastCell: -1,
-    rng: r.state(),
   };
 }
 
@@ -198,7 +199,20 @@ export function playCell(s: TTTState, seat: Seat, cell: number, now: number): TT
   const board = s.board.slice();
   board[cell] = seat;
 
+  const full = board.every((c) => c !== -1);
   const win = checkWin(board, s.size, s.target);
+  const ending = win !== null || full;
+  let rngState = s.rng;
+  let nextStarter = s.nextStarter;
+  if (ending) {
+    if (s.firstMove === 'random') {
+      const r = makeRng(s.rng);
+      nextStarter = r.int(2) as Seat;
+      rngState = r.state();
+    } else {
+      nextStarter = ((s.roundStarter + 1) % 2) as Seat;
+    }
+  }
   if (win) {
     const scores: [number, number] = [s.scores[0], s.scores[1]];
     scores[seat]++;
@@ -213,11 +227,13 @@ export function playCell(s: TTTState, seat: Seat, cell: number, now: number): TT
       roundOverAt: now,
       moves: s.moves + 1,
       lastCell: cell,
+      nextStarter,
+      rng: rngState,
     };
   }
 
   // Check draw (board full)
-  if (board.every((c) => c !== -1)) {
+  if (full) {
     return {
       ...s,
       board,
@@ -228,6 +244,8 @@ export function playCell(s: TTTState, seat: Seat, cell: number, now: number): TT
       roundOverAt: now,
       moves: s.moves + 1,
       lastCell: cell,
+      nextStarter,
+      rng: rngState,
     };
   }
 
@@ -263,7 +281,7 @@ export function summary(v: TTTView): ViewSummary {
   }
 
   if (v.roundOver) {
-    const nextStarter = getNextStarter(v);
+    const nextStarter = v.nextStarter;
     const roundText =
       v.roundWinner !== null ? `${v.roundWinner === 0 ? 'Blue' : 'Red'} won round ${v.round + 1}` : `Round ${v.round + 1} draw`;
     return {
@@ -284,14 +302,15 @@ export function summary(v: TTTView): ViewSummary {
 
 export function parseView(x: unknown): TTTView | null {
   if (!isObj(x)) return null;
-  const { size, target, bestOf, firstMove, round, roundStarter, board, turn, scores, roundWinner, roundDraw, winningLine, roundOver, moves, lastCell } = x;
+  const { size, target, bestOf, firstMove, round, roundStarter, nextStarter, board, turn, scores, roundWinner, roundDraw, winningLine, roundOver, moves, lastCell } = x;
 
   if (size !== 3 && size !== 4 && size !== 5) return null;
   if (target !== 3 && target !== 4) return null;
   if (bestOf !== 1 && bestOf !== 3 && bestOf !== 5) return null;
   if (firstMove !== 'alternate' && firstMove !== 'random') return null;
-  if (!isInt(round, 0, 100)) return null;
+  if (!isInt(round, 0, 4) || round >= bestOf) return null;
   if (roundStarter !== 0 && roundStarter !== 1) return null;
+  if (nextStarter !== 0 && nextStarter !== 1) return null;
   if (!isIntArray(board, size * size, -1, 1)) return null;
   if (turn !== 0 && turn !== 1) return null;
   if (!isIntArray(scores, 2, 0, 100)) return null;
@@ -299,6 +318,7 @@ export function parseView(x: unknown): TTTView | null {
   if (typeof roundDraw !== 'boolean') return null;
   if (winningLine !== null && !isIntArray(winningLine, target, 0, size * size - 1)) return null;
   if (typeof roundOver !== 'boolean') return null;
+  if (roundWinner !== null && winningLine === null) return null;
   if (!isInt(moves, 0, 1_000_000)) return null;
   if (!isInt(lastCell, -1, size * size - 1)) return null;
 
@@ -309,6 +329,7 @@ export function parseView(x: unknown): TTTView | null {
     bestOf,
     round,
     roundStarter,
+    nextStarter,
     board,
     turn,
     scores: [scores[0]!, scores[1]!],

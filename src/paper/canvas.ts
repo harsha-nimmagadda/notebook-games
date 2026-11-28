@@ -57,10 +57,12 @@ export class PaperCanvas {
     }
     this.perf = new PerfMeter(document.body);
     const r = this.box.getBoundingClientRect();
-    this.resize(r.width, r.height);
+    this.resize(r.width, r.height, false);
+    // Not painted synchronously: a draw callback may refer to `pc` (const) which is not assigned until we return.
+    this.redraw();
   }
 
-  private resize(cssW: number, cssH: number): void {
+  private resize(cssW: number, cssH: number, paint = true): void {
     const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
     this.dpr = dpr;
     this.w = Math.max(1, cssW);
@@ -73,7 +75,7 @@ export class PaperCanvas {
       this.canvas.height = ph;
     }
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.paint(performance.now());
+    if (paint) this.paint(performance.now());
   }
 
   /** Pointer/mouse event -> canvas CSS-pixel coordinates. */

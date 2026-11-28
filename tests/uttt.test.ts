@@ -168,3 +168,36 @@ describe('ultimate tic-tac-toe bots', () => {
     r.stop();
   });
 });
+
+describe('ultimate regressions', () => {
+  it('turn status does not name the local player as a colour', () => {
+    const s = init(players(), DEFAULT_SETTINGS, 1, 0);
+    const sum = game.engine.summary(game.engine.view(s, null));
+    expect(sum.status ?? '').not.toMatch(/Blue|Red/);
+    expect(sum.toAct).toEqual([s.turn]);
+  });
+
+  it('hard bot takes a one-move game win and never expands finished games', () => {
+    // seat 0 owns boards 0 and 1; board 2 is one move from won
+    const s: UTTTState = { ...init(players(), DEFAULT_SETTINGS, 5, 0), turn: 0, activeBoard: 2 };
+    s.boards[0] = 0;
+    s.boards[1] = 0;
+    s.cells[18] = 0;
+    s.cells[19] = 0;
+    const rng = { next: () => 0.3, int: (n: number) => Math.floor(0.3 * n) };
+    const m = game.engine.bot(s, 0, 'hard', rng, 0)!;
+    expect(applyMove(s, 0, m.board, m.cell)!.winner).toBe(0);
+  });
+
+  it('hard bot blocks an opponent winning reply when it cannot win itself', () => {
+    const s: UTTTState = { ...init(players(), DEFAULT_SETTINGS, 5, 0), turn: 0, activeBoard: 4 };
+    // opponent owns boards 0,1 (needs board 2); sending them to board 2 with a near-won board loses
+    s.boards[0] = 1;
+    s.boards[1] = 1;
+    s.cells[18] = 1;
+    s.cells[19] = 1;
+    const rng = { next: () => 0.5, int: (n: number) => Math.floor(0.5 * n) };
+    const m = game.engine.bot(s, 0, 'hard', rng, 0)!;
+    expect(m.cell).not.toBe(2); // sending the opponent to board 2 would hand over the game
+  });
+});

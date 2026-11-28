@@ -11,8 +11,10 @@ import {
 import {
   buildObstacles,
   DESK_DIMS,
+  clonePens,
   DT,
   isSpotFree,
+  penEndpoints,
   PEN_INERTIA,
   PEN_MASS,
   resolveRigidImpulse,
@@ -230,9 +232,22 @@ describe('pen fighters engine & physics', () => {
     expect(engine.parseView({ ...v, obstacles: [{ kind: 'book', x: 0, y: 0, hw: 10, hh: 10, a: 0, restitution: 0.5 }] })).toBeNull();
 
     expect(engine.parseAction({ hit: 0.5, angle: 1, power: 0.5 })).not.toBeNull();
-    expect(engine.parseAction({ hit: 2, angle: 1, power: 0.5 })).toBeNull();
-    expect(engine.parseAction({ hit: 0, angle: 1, power: 0.01 })).toBeNull();
-    expect(engine.parseAction({ hit: 0, angle: Number.NaN, power: 0.5 })).toBeNull();
+    // Out-of-range finite values are clamped, not trusted
+    expect(engine.parseAction({ hit: 2, angle: 1, power: 0.5 })).toEqual({ hit: 1, angle: 1, power: 0.5 });
+    expect(engine.parseAction({ hit: 0, angle: 1, power: 0.01 })!.power).toBe(0.08);
+    expect(engine.parseAction({ hit: 0, angle: 1, power: 50 })!.power).toBe(1);
+    const wild = engine.parseAction({ hit: -9, angle: 1e9, power: 3 })!;
+    expect(Math.abs(wild.angle)).toBeLessThanOrEqual(Math.PI);
+    expect(wild.hit).toBe(-1);
+    for (const bad of [Number.NaN, Infinity, -Infinity, '1', null, undefined]) {
+      expect(engine.parseAction({ hit: bad, angle: 1, power: 0.5 })).toBeNull();
+      expect(engine.parseAction({ hit: 0, angle: bad, power: 0.5 })).toBeNull();
+      expect(engine.parseAction({ hit: 0, angle: 1, power: bad })).toBeNull();
+    }
+    // lives above maxLives are rejected
+    expect(
+      engine.parseView({ ...v, pens: v.pens.map((p, i) => (i === 0 ? { ...p, lives: v.maxLives + 1 } : p)) }),
+    ).toBeNull();
 
     expect(parseSettings({ lives: 99, size: 'huge', eraser: 'yes' })).toEqual({
       lives: 3,
@@ -293,5 +308,97 @@ describe('pen fighters engine & physics', () => {
     }
     expect(r.over).toBe(true);
     r.stop();
+  });
+
+  it('apply never mutates its input and is rejected for dead / off-desk seats', () => {
+    const s0 = { ...init(players(3), DEFAULT_SETTINGS, 5, 0), turn: 0 };
+    const snap = JSON.stringify(s0);
+    const s1 = engine.apply(s0, 0, { hit: 0.7, angle: 0.3, power: 1 }, 100)!;
+    expect(s1).not.toBeNull();
+    expect(JSON.stringify(s0)).toBe(snap);
+    const s2 = engine.tick!(s1, 100 + s1.replayDurMs)!;
+    const snap2 = JSON.stringify(s1);
+    expect(engine.tick!(s1, 100 + s1.replayDurMs)).toEqual(s2);
+    expect(JSON.stringify(s1)).toBe(snap2);
+    const dead: PFState = { ...s0, pens: s0.pens.map((p, i) => (i === 0 ? { ...p, lives: 0, onDesk: false } : p)) };
+    expect(engine.apply(dead, 0, { hit: 0, angle: 0, power: 0.5 }, 0)).toBeNull();
+  });
+
+  it('keeps simulation finite, bounded and the turn on a living on-desk pen in random 6-pen games', () => {
+    const rng = makeRng(77);
+    for (let g = 0; g < 6; g++) {
+      let s = init(players(6), { lives: 3, size: 'small', eraser: g % 2 === 0, ruler: g % 3 === 0 }, g + 1, 0);
+      let clock = 0;
+      for (let i = 0; i < 150 && !isMatchOver(s); i++) {
+        const act = { hit: rng.next() * 2 - 1, angle: rng.next() * 6.28 - 3.14, power: 0.5 + rng.next() * 0.5 };
+        const next = engine.apply(s, s.turn, act, clock);
+        expect(next).not.toBeNull();
+        for (const p of next!.pens) {
+          expect(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.a)).toBe(true);
+        }
+        expect(next!.frames.length).toBeLessThan(220);
+        clock += next!.replayDurMs + 1;
+        s = engine.tick!(next!, clock)!;
+        expect(s).not.toBeNull();
+        if (!isMatchOver(s)) {
+          const cur = s.pens[s.turn]!;
+          expect(cur.lives > 0 && cur.onDesk).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('pens at full power with a whip hit do not pass through a pen lying in their path', () => {
+    const s = init(players(2), { lives: 3, size: 'big', eraser: false, ruler: false }, 1, 0);
+    const base = clonePens(s.pens);
+    const rng = makeRng(5);
+    for (let k = 0; k < 300; k++) {
+      const pens = clonePens(base);
+      pens[0]!.x = -60;
+      pens[0]!.y = 0;
+      pens[0]!.a = (rng.next() - 0.5) * 6;
+      pens[1]!.x = (rng.next() - 0.5) * 40;
+      pens[1]!.y = (rng.next() - 0.5) * 40;
+      pens[1]!.a = (rng.next() - 0.5) * 6;
+      const e0 = penEndpoints(pens[0]!);
+      const e1 = penEndpoints(pens[1]!);
+      const dmin = Math.min(
+        ...[0, 0.25, 0.5, 0.75, 1].flatMap((t) =>
+          [0, 0.25, 0.5, 0.75, 1].map((u) =>
+            Math.hypot(
+              e0.ax + (e0.bx - e0.ax) * t - e1.ax - (e1.bx - e1.ax) * u,
+              e0.ay + (e0.by - e0.ay) * t - e1.ay - (e1.by - e1.ay) * u,
+            ),
+          ),
+        ),
+      );
+      if (dmin < 20) continue;
+      const r = simulateFlick(pens, 0, { hit: rng.next() * 2 - 1, angle: (rng.next() - 0.5) * 0.8, power: 1 }, 400, 300, [], 1, false);
+      const a = penEndpoints(r.pens[0]!);
+      const b = penEndpoints(r.pens[1]!);
+      let m = Infinity;
+      for (let i = 0; i <= 16; i++) {
+        for (let j = 0; j <= 16; j++) {
+          m = Math.min(
+            m,
+            Math.hypot(
+              a.ax + ((a.bx - a.ax) * i) / 16 - b.ax - ((b.bx - b.ax) * j) / 16,
+              a.ay + ((a.by - a.ay) * i) / 16 - b.ay - ((b.by - b.ay) * j) / 16,
+            ),
+          );
+        }
+      }
+      expect(m).toBeGreaterThan(9);
+    }
+  });
+
+  it('normal bot is time-boxed and returns a legal flick', () => {
+    const s = init(players(6, 'normal'), { lives: 2, size: 'normal', eraser: true, ruler: true }, 9, 0);
+    const rng = makeRng(3);
+    engine.bot(s, s.turn, 'normal', rng, 0);
+    const t0 = performance.now();
+    const move = engine.bot(s, s.turn, 'normal', rng, 0)!;
+    expect(performance.now() - t0).toBeLessThan(250);
+    expect(engine.parseAction(move)).not.toBeNull();
   });
 });

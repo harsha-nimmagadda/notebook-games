@@ -226,11 +226,10 @@ export function summary(v: UTTTView): ViewSummary {
     };
   }
 
-  const activeText = v.activeBoard === -1 ? 'Any open board' : `Board ${v.activeBoard + 1}`;
+  // No status for the turn line: the shell shows "Your turn" / "<name>'s turn" itself.
   return {
     toAct: [v.turn],
     scores,
-    status: `${v.turn === 0 ? 'Blue' : 'Red'}'s turn · ${activeText}`,
     outcome: null,
   };
 }
