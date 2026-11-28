@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/tic-tac-toe';
 import {
-  checkWin,
   DEFAULT_SETTINGS,
   getWinningLines,
   init,
