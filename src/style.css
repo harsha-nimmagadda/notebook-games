@@ -16,10 +16,8 @@
 }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; }
+html, body { margin: 0; }
 body {
-  background: radial-gradient(ellipse at 50% 0%, var(--bg-2), var(--bg) 70%) fixed;
-  background-color: var(--bg);
   color: var(--text);
   font-family: var(--font);
   -webkit-tap-highlight-color: transparent;
@@ -321,14 +319,21 @@ table.results tr.me td { background: rgba(0,0,0,.03); }
   --line-gap: 32px;
   --pencil: #3b3b3b;
 }
-body {
-  font-size: 18px;
+/* Ruled paper with a red margin line. It lives on <html>, which always covers the whole scrollable page
+   (body is only one screen tall, and background-attachment: fixed is ignored or repainted badly on phones). */
+html {
+  min-height: 100%;
   background-color: var(--bg);
-  /* Ruled paper with a red margin line. */
   background-image:
     linear-gradient(90deg, transparent 0 calc(min(9vw, 72px) - 1px), var(--margin) calc(min(9vw, 72px) - 1px) min(9vw, 72px), transparent min(9vw, 72px)),
     repeating-linear-gradient(transparent 0 calc(var(--line-gap) - 1px), var(--rule) calc(var(--line-gap) - 1px) var(--line-gap));
-  background-attachment: fixed;
+  background-repeat: repeat-y, repeat;
+}
+body {
+  font-size: 18px;
+  background: transparent;
+  min-height: 100%;
+  height: auto;
 }
 input, select, textarea, button { font-family: var(--font); }
 .btn { border-radius: 10px 12px 9px 13px; border-width: 1.5px; border-color: #b8ad8f; }
@@ -436,4 +441,26 @@ input, select, textarea, button { font-family: var(--font); }
   .tagline { display: none; }
   .curtain-big { font-size: 1.4rem; }
   .card-icon { width: 64px; height: 64px; }
+}
+
+/* ---- "your turn" attention ---- */
+.mbar-status.my-turn { color: var(--ink, var(--accent)); font-weight: 700; animation: my-turn-pulse 1.6s ease-in-out infinite; }
+@keyframes my-turn-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.turn-banner {
+  position: absolute; left: 50%; top: 38%; z-index: 6; pointer-events: none;
+  padding: 10px 26px; border: 3px solid var(--ink); border-radius: 14px 18px 12px 20px; background: rgba(255, 253, 246, .96);
+  color: var(--ink); font-size: clamp(1.8rem, 8vw, 2.8rem); font-weight: 700; white-space: nowrap;
+  box-shadow: 4px 5px 0 rgba(60, 50, 30, .12);
+  animation: turn-banner 1.5s ease-out forwards;
+}
+@keyframes turn-banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(-4deg) scale(.6); }
+  14% { opacity: 1; transform: translate(-50%, -50%) rotate(-2deg) scale(1.08); }
+  24% { transform: translate(-50%, -50%) rotate(-2deg) scale(1); }
+  78% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -60%) rotate(-2deg) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mbar-status.my-turn { animation: none; }
+  .turn-banner { animation: none; opacity: 1; transform: translate(-50%, -50%); }
 }

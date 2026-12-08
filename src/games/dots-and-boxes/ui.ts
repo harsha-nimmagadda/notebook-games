@@ -2,7 +2,7 @@
 import { PaperCanvas, progress } from '../../paper/canvas';
 import { PENCIL, penColor, penDot, penHatch, penLine, penSoft, penText } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
-import { lineDots, lineCount, type DBAction, type DBSettings, type DBView } from './engine';
+import { hCount, lineDots, lineCount, type DBAction, type DBSettings, type DBView } from './engine';
 
 const DRAW_MS = 220;
 const HATCH_MS = 380;
@@ -59,7 +59,7 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
     // Hover preview.
     if (canAct && viewer !== null && hover >= 0 && v.lines[hover] === -1) {
       const d = lineDots(v.cols, v.rows, hover);
-      penLine(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(viewer), width: lw, alpha: 0.35, seed: hover });
+      penLine(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(viewer), width: lw, alpha: drag ? 0.6 : 0.35, seed: hover });
     }
 
     // Drawn lines.
@@ -82,6 +82,20 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
       g.beginPath();
       g.moveTo(X(d.x1) + (mx - X(d.x1)) * 0.3, Y(d.y1) + (my - Y(d.y1)) * 0.3);
       g.lineTo(X(d.x2) - (X(d.x2) - mx) * 0.3, Y(d.y2) - (Y(d.y2) - my) * 0.3);
+      g.stroke();
+      g.restore();
+    }
+
+    // Swipe in progress: a faint pencil line from the start dot to the finger, and a ring on the start dot.
+    if (drag && viewer !== null) {
+      const sx = X(drag.dx);
+      const sy = Y(drag.dy);
+      if (hover < 0) penLine(g, sx, sy, drag.px, drag.py, { color: penColor(viewer), width: lw * 0.8, alpha: 0.25, wobble: 0 });
+      g.save();
+      g.strokeStyle = penSoft(viewer);
+      g.lineWidth = lw * 1.6;
+      g.beginPath();
+      g.arc(sx, sy, Math.max(8, cell * 0.16), 0, Math.PI * 2);
       g.stroke();
       g.restore();
     }
@@ -127,31 +141,107 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
     return best;
   };
 
-  const onMove = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
+  /** Swipe from one dot to a neighbouring dot to draw the line between them (the natural pen gesture).
+   *  Mouse users can also just click on a line. */
+  let drag: { dx: number; dy: number; px: number; py: number; id: number } | null = null;
+
+  const nearestDot = (px: number, py: number): { x: number; y: number } | null => {
+    const v = view;
+    if (!v) return null;
+    const { cell, ox, oy } = layout(pc.w, pc.h, v);
+    const x = Math.round((px - ox) / cell);
+    const y = Math.round((py - oy) / cell);
+    if (x < 0 || y < 0 || x > v.cols || y > v.rows) return null;
+    return Math.hypot(px - (ox + x * cell), py - (oy + y * cell)) <= cell * 0.45 ? { x, y } : null;
+  };
+
+  /** Free line from the drag's start dot towards the pointer, once the swipe is long enough. */
+  const dragLine = (): number => {
+    const v = view;
+    if (!v || !drag) return -1;
+    const { cell, ox, oy } = layout(pc.w, pc.h, v);
+    const ddx = (drag.px - (ox + drag.dx * cell)) / cell;
+    const ddy = (drag.py - (oy + drag.dy * cell)) / cell;
+    if (Math.max(Math.abs(ddx), Math.abs(ddy)) < 0.45) return -1;
+    let x1 = drag.dx;
+    let y1 = drag.dy;
+    let l: number;
+    if (Math.abs(ddx) >= Math.abs(ddy)) {
+      if (ddx < 0) x1 -= 1;
+      if (x1 < 0 || x1 >= v.cols) return -1;
+      l = y1 * v.cols + x1;
+    } else {
+      if (ddy < 0) y1 -= 1;
+      if (y1 < 0 || y1 >= v.rows) return -1;
+      l = hCount(v.cols, v.rows) + y1 * (v.cols + 1) + x1;
+    }
+    return v.lines[l] === -1 ? l : -1;
+  };
+
+  const onDown = (e: PointerEvent) => {
+    if (!canAct || !view || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const p = pc.point(e);
+    const dot = nearestDot(p.x, p.y);
+    if (dot) {
+      drag = { dx: dot.x, dy: dot.y, px: p.x, py: p.y, id: e.pointerId };
+      try {
+        pc.canvas.setPointerCapture(e.pointerId);
+      } catch {
+        /* ignore */
+      }
+      hover = -1;
+      pc.redraw();
+      return;
+    }
+    // Mouse click right on a line still works; touch needs a swipe (a tap between dots does nothing).
+    if (e.pointerType === 'mouse') {
+      const l = hit(p.x, p.y);
+      if (l >= 0) {
+        hover = -1;
+        ctx.act({ line: l });
+      }
+    }
+  };
+  const onMove = (e: PointerEvent) => {
+    const p = pc.point(e);
+    if (drag && e.pointerId === drag.id) {
+      drag.px = p.x;
+      drag.py = p.y;
+      hover = canAct ? dragLine() : -1;
+      pc.redraw();
+      return;
+    }
+    if (e.pointerType !== 'mouse') return;
     const l = canAct ? hit(p.x, p.y) : -1;
     if (l !== hover) {
       hover = l;
-      pc.canvas.style.cursor = l >= 0 ? 'pointer' : 'default';
+      pc.canvas.style.cursor = l >= 0 || (canAct && nearestDot(p.x, p.y)) ? 'pointer' : 'default';
       pc.redraw();
     }
   };
-  const onLeave = () => {
+  const onUp = (e: PointerEvent) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const l = canAct ? dragLine() : -1;
+    drag = null;
+    hover = -1;
+    pc.redraw();
+    if (l >= 0) ctx.act({ line: l });
+  };
+  const onCancel = () => {
+    drag = null;
     hover = -1;
     pc.redraw();
   };
-  const onDown = (e: PointerEvent) => {
-    if (!canAct || !view) return;
-    const p = pc.point(e);
-    const l = hit(p.x, p.y);
-    if (l < 0) return;
+  const onLeave = () => {
+    if (drag) return;
     hover = -1;
-    ctx.act({ line: l });
+    pc.redraw();
   };
-  pc.canvas.addEventListener('pointermove', onMove);
-  pc.canvas.addEventListener('pointerleave', onLeave);
   pc.canvas.addEventListener('pointerdown', onDown);
+  pc.canvas.addEventListener('pointermove', onMove);
+  pc.canvas.addEventListener('pointerup', onUp);
+  pc.canvas.addEventListener('pointercancel', onCancel);
+  pc.canvas.addEventListener('pointerleave', onLeave);
 
   const timerLoop = () => {
     timerRaf = 0;
@@ -180,7 +270,10 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
       view = v;
       viewer = who;
       canAct = act;
-      if (!act) hover = -1;
+      if (!act) {
+        hover = -1;
+        drag = null;
+      }
       pc.animate(DRAW_MS + HATCH_MS + 120);
       if (v.turnMs > 0 && !timerRaf) timerRaf = requestAnimationFrame(timerLoop);
     },

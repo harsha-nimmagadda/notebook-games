@@ -43,6 +43,7 @@ export class MatchScreen {
   readonly el: HTMLElement;
   private ui: GameUI<unknown>;
   private stage: HTMLElement;
+  private stageWrap!: HTMLElement;
   private curtain: HTMLElement;
   private statusEl: HTMLElement;
   private stripEl: HTMLElement;
@@ -53,7 +54,14 @@ export class MatchScreen {
   private results: ModalHandle | null = null;
   private resultsTimer: ReturnType<typeof setTimeout> | null = null;
   private wasOver = false;
-  private lastToAct: string | null = null;
+  private prevTurnOwner: Seat | null = null;
+  private prevCanAct = false;
+  private bannerTimer: ReturnType<typeof setTimeout> | null = null;
+  private baseTitle = document.title;
+  private titleAlert = false;
+  private onVisibility = () => {
+    if (!document.hidden) this.clearTitleAlert();
+  };
   private destroyed = false;
   private keyHandler = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && this.opts.chat && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
@@ -94,7 +102,7 @@ export class MatchScreen {
       { class: `screen match game-${game.id}` },
       h('header', { class: 'mbar' }, back, h('div', { class: 'mbar-title' }, h('h2', { text: game.name }), this.statusEl), h('div', { class: 'mbar-btns' }, chatBtn, mute, help)),
       this.stripEl,
-      h('div', { class: 'stage-wrap' }, this.stage, this.curtain),
+      (this.stageWrap = h('div', { class: 'stage-wrap' }, this.stage, this.curtain)),
       opts.chat ? opts.chat.el : null,
     );
     opts.root.replaceChildren(this.el);
@@ -108,6 +116,7 @@ export class MatchScreen {
     });
     opts.source.onChange = () => this.refresh();
     window.addEventListener('keydown', this.keyHandler);
+    document.addEventListener('visibilitychange', this.onVisibility);
     sfx.play('start');
     this.refresh();
   }
@@ -166,9 +175,14 @@ export class MatchScreen {
 
     this.renderStrip(vsum, persp);
     this.statusEl.textContent = vsum.status ?? (over ? 'Game over' : this.turnText(sum.toAct));
-    const toActKey = sum.toAct.join(',');
-    if (!over && this.lastToAct !== null && toActKey !== this.lastToAct && localToAct.length > 0 && localSeats.length < this.opts.players.length) sfx.play('turn');
-    this.lastToAct = toActKey;
+    // Grab attention when the turn passes to someone on this device (not on every refresh of the same turn).
+    const turnOwner = canAct ? persp : null;
+    if (turnOwner !== null && (this.prevTurnOwner !== turnOwner || !this.prevCanAct)) this.announceTurn(turnOwner);
+    this.prevTurnOwner = turnOwner;
+    this.prevCanAct = canAct;
+    this.statusEl.classList.toggle('my-turn', canAct);
+    if (canAct && persp !== null) this.statusEl.style.setProperty('--ink', penColor(persp));
+    if (!canAct) this.clearTitleAlert();
 
     if (over && !this.wasOver) this.finish(sum.outcome!);
     if (!over && this.wasOver) {
@@ -179,6 +193,38 @@ export class MatchScreen {
       this.revealedFor = null;
     }
     this.wasOver = over;
+  }
+
+  /** "Your turn!" banner, sound, vibration and a tab-title alert when the page is in the background. */
+  private announceTurn(seat: Seat): void {
+    const { players, localSeats } = this.opts;
+    const solo = localSeats.length === 1;
+    // Pass & play with hidden info already shows the pass-the-notebook curtain: no extra banner there.
+    if (!this.hiddenPassAndPlay) {
+      const p = players[seat];
+      const banner = h('div', { class: 'turn-banner', text: solo ? 'Your turn!' : `${p?.name ?? 'Next'}'s turn!` });
+      banner.style.setProperty('--ink', penColor(seat));
+      this.stageWrap.querySelector('.turn-banner')?.remove();
+      this.stageWrap.append(banner);
+      if (this.bannerTimer) clearTimeout(this.bannerTimer);
+      this.bannerTimer = setTimeout(() => banner.remove(), 1500);
+    }
+    sfx.play('turn');
+    try {
+      navigator.vibrate?.([70, 50, 70]);
+    } catch {
+      /* not supported */
+    }
+    if (document.hidden && solo) {
+      this.titleAlert = true;
+      document.title = '● Your turn · ' + this.baseTitle;
+    }
+  }
+
+  private clearTitleAlert(): void {
+    if (!this.titleAlert) return;
+    this.titleAlert = false;
+    document.title = this.baseTitle;
   }
 
   private turnText(toAct: Seat[]): string {
@@ -290,6 +336,9 @@ export class MatchScreen {
     this.results?.close();
     this.opts.source.onChange = null;
     window.removeEventListener('keydown', this.keyHandler);
+    document.removeEventListener('visibilitychange', this.onVisibility);
+    if (this.bannerTimer) clearTimeout(this.bannerTimer);
+    this.clearTitleAlert();
     if (this.opts.chat) this.opts.chat.onUnread = null;
     try {
       this.ui.destroy();

@@ -25,7 +25,7 @@ const game: GameDef<DBState, DBAction, DBView, DBSettings> = {
   name: 'Dots and Boxes',
   blurb: 'Join the dots, close the boxes, steal the chains.',
   rules: [
-    'Take turns drawing one line between two neighbouring dots (across or down).',
+    'Take turns drawing one line between two neighbouring dots (across or down): swipe from a dot to the next one. With a mouse you can also click the gap.',
     'Draw the fourth side of a box and it is yours: your letter goes in it and you move again.',
     'Watch out: drawing the third side of a box hands it to the next player.',
     'When every box is closed, whoever owns the most boxes wins.',
