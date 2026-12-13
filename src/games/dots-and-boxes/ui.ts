@@ -38,7 +38,7 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
 
   /** Board geometry for the current canvas size. */
   const layout = (w: number, h: number, v: DBView) => {
-    const pad = Math.max(22, Math.min(w, h) * 0.06);
+    const pad = Math.max(18, Math.min(w, h) * 0.045);
     const cell = Math.min((w - pad * 2) / v.cols, (h - pad * 2 - 18) / v.rows);
     const ox = (w - cell * v.cols) / 2;
     const oy = (h - 18 - cell * v.rows) / 2;
