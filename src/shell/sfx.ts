@@ -5,10 +5,29 @@ import { readStore, writeStore } from '../ui/storage';
 export type SfxName = 'pen' | 'scribble' | 'claim' | 'turn' | 'tick' | 'error' | 'hit' | 'miss' | 'win' | 'lose' | 'click' | 'start';
 
 const MUTE_KEY = 'nb.muted';
+const VOL_KEY = 'nb.volume';
 
 export class Sfx {
   readonly synth = new Synth();
   private _muted = readStore(MUTE_KEY) === '1';
+  private _volume = (() => {
+    const v = Number(readStore(VOL_KEY));
+    return Number.isFinite(v) && readStore(VOL_KEY) !== null ? Math.max(0, Math.min(1, v)) : 1;
+  })();
+
+  constructor() {
+    this.synth.setVolume(this._volume);
+  }
+
+  get volume(): number {
+    return this._volume;
+  }
+
+  setVolume(v: number): void {
+    this._volume = Math.max(0, Math.min(1, v));
+    writeStore(VOL_KEY, String(this._volume));
+    this.synth.setVolume(this._volume);
+  }
   onMuteChange: ((m: boolean) => void) | null = null;
 
   get muted(): boolean {

@@ -131,4 +131,20 @@ export interface GameDef<S = any, A = any, V = any, St = any> {
   settings: SettingsDef<St>;
   engine: GameEngine<S, A, V, St>;
   createUI(ctx: UICtx<A, St>): GameUI<V>;
+  /**
+   * Optional title art for the game page (replaces the small icon): a hero panel in the game's own style.
+   * Theme: import the game's own stylesheet from its index.ts and scope every rule under html[data-game="<id>"]
+   * (see src/shell/theme.ts); the shell sets that attribute on the game page, lobby and match screens.
+   */
+  renderHero?(): HTMLElement;
+  /** Optional custom results panel shown in the results dialog (match stats, replay, report card...). */
+  renderResults?(ctx: ResultsCtx<V>): HTMLElement;
+}
+
+export interface ResultsCtx<V> {
+  /** Final view: omniscient for local games, the guest's own view online. */
+  view: V;
+  outcome: Outcome;
+  players: PlayerInfo[];
+  localSeats: Seat[];
 }

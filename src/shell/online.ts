@@ -14,6 +14,7 @@ import type { App } from './app';
 import { MatchScreen, type MatchSource } from './matchScreen';
 import { MatchRunner } from './runner';
 import { sfx } from './sfx';
+import { setActiveGame } from './theme';
 
 /** Filled slots in slot order = seats 0..n-1. */
 export function seatPlan(l: Lobby): LobbySlot[] {
@@ -176,6 +177,7 @@ export class OnlineRoom {
     const parts = this.parts!;
     const l = this.lobby;
     const game = this.game;
+    setActiveGame(l.game);
 
     // Game picker (host) / game name (guest). The host's <select> is created once and only re-synced.
     if (parts.keys.game !== l.game) {

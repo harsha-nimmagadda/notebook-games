@@ -9,6 +9,7 @@ import type { ChatPanel } from '../ui/chat';
 import { openModal, type ModalHandle } from '../ui/dialog';
 import { h } from '../ui/dom';
 import { sfx } from './sfx';
+import { setActiveGame } from './theme';
 
 export interface MatchSource {
   /** View from `seat`'s perspective (null = omniscient). Guests only have their own seat's view. */
@@ -106,6 +107,7 @@ export class MatchScreen {
       opts.chat ? opts.chat.el : null,
     );
     opts.root.replaceChildren(this.el);
+    setActiveGame(game.id);
     this.ui = game.createUI({
       mount: this.stage,
       players: opts.players,
@@ -305,7 +307,11 @@ export class MatchScreen {
       title,
       variant: 'small results',
       dismissible: true,
-      body: [outcome.text ? h('p', { class: 'result-text', text: outcome.text }) : null, this.opts.resultNote ? h('p', { class: 'dim', text: this.opts.resultNote }) : null],
+      body: [
+        outcome.text ? h('p', { class: 'result-text', text: outcome.text }) : null,
+        this.customResults(outcome),
+        this.opts.resultNote ? h('p', { class: 'dim', text: this.opts.resultNote }) : null,
+      ],
       footer: buttons.map((b) =>
         h('button', {
           class: `btn ${b.primary ? 'primary' : ''}`,
@@ -322,6 +328,18 @@ export class MatchScreen {
       ),
       onClose: () => (this.results = null),
     });
+  }
+
+  private customResults(outcome: Outcome): HTMLElement | null {
+    const g = this.opts.game;
+    if (!g.renderResults) return null;
+    try {
+      const view = this.opts.source.view(this.opts.guestSeat ?? null);
+      return g.renderResults({ view, outcome, players: this.opts.players, localSeats: this.opts.localSeats });
+    } catch (e) {
+      console.error(e);
+      return null;
+    }
   }
 
   showRules(): void {

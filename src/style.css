@@ -464,3 +464,4 @@ input, select, textarea, button { font-family: var(--font); }
   .mbar-status.my-turn { animation: none; }
   .turn-banner { animation: none; opacity: 1; transform: translate(-50%, -50%); }
 }
+.vol { width: 110px; accent-color: var(--accent); }

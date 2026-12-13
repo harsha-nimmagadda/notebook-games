@@ -12,6 +12,7 @@ import { OnlineRoom } from './online';
 import { displayName, loadPrefs, savePrefs, type LocalSeatPref, type Prefs } from './prefs';
 import { MatchRunner } from './runner';
 import { sfx } from './sfx';
+import { setActiveGame } from './theme';
 
 const LEVEL_TEXT: Record<BotLevel, string> = { easy: 'Easy bot', normal: 'Normal bot', hard: 'Hard bot' };
 
@@ -46,6 +47,7 @@ export class App {
   /** Tear down whatever is running and show the home screen. */
   home(): void {
     this.stopAll();
+    setActiveGame(null);
     this.renderHome();
   }
 
@@ -74,6 +76,9 @@ export class App {
       sfx.setMuted(!sfx.muted);
       syncMute();
     });
+    const vol = h('input', { class: 'vol', attrs: { type: 'range', min: '0', max: '100', step: '5', 'aria-label': 'Volume' } });
+    vol.value = String(Math.round(sfx.volume * 100));
+    vol.addEventListener('input', () => sfx.setVolume(Number(vol.value) / 100));
     const cards = GAMES.map((g) =>
       h(
         'button',
@@ -90,7 +95,7 @@ export class App {
       h('header', { class: 'home-head' }, h('h1', { class: 'logo', text: 'Notebook Games' }), h('p', { class: 'tagline', text: 'The games from the back of your class notebook. Play bots, pass the notebook around, or go online with friends.' })),
       h('div', { class: 'home-row' }, this.nameField(), h('button', { class: 'btn primary', text: 'Join a friend', attrs: { type: 'button' }, on: { click: () => this.joinDialog() } })),
       h('div', { class: 'shelf' }, ...cards),
-      h('div', { class: 'home-row' }, mute, install),
+      h('div', { class: 'home-row' }, mute, vol, install),
     );
     this.root.replaceChildren(screen);
   }
@@ -99,6 +104,7 @@ export class App {
 
   gamePage(game: GameDef): void {
     this.stopAll();
+    setActiveGame(game.id);
     const settingsBox = h('div', { class: 'game-settings' });
     const renderSettings = () =>
       settingsBox.replaceChildren(
@@ -122,7 +128,7 @@ export class App {
       h(
         'div',
         { class: 'gamepage-body' },
-        h('div', { class: 'gamepage-top' }, iconEl(game), h('ul', { class: 'rules' }, ...game.rules.map((r) => h('li', { text: r })))),
+        h('div', { class: 'gamepage-top' }, game.renderHero ? game.renderHero() : iconEl(game), h('ul', { class: 'rules' }, ...game.rules.map((r) => h('li', { text: r })))),
         h('section', { class: 'panel' }, h('h3', { class: 'sub', text: 'Settings' }), settingsBox),
         h(
           'div',

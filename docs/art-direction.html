@@ -1,0 +1,465 @@
+<title>Notebook Games Art Direction</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Instrument+Sans:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Patrick+Hand&family=Caveat:wght@600;700&family=Permanent+Marker&family=Fredericka+the+Great&family=Gochi+Hand&family=Special+Elite&family=Kalam:wght@400;700&family=Saira+Stencil+One&family=IBM+Plex+Mono:wght@500;600&family=Racing+Sans+One&family=Bangers&family=Baloo+2:wght@600;800&display=swap">
+<style>
+/* Layout: a studio style board. One intro band, a family map, then one wide plate per game (mock-up left, direction right). */
+:root {
+  --bg: #f3f4f1;
+  --surface: #ffffff;
+  --ink: #1d2330;
+  --muted: #5d6573;
+  --line: #d9dcd6;
+  --accent: #2648c9;
+  --tag: #e8ebf7;
+  --display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --body: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --bg: #14171d; --surface: #1c2029; --ink: #e8ebf2; --muted: #9aa3b4; --line: #2d3340; --accent: #8fa6ff; --tag: #262d40; color-scheme: dark; }
+}
+:root[data-theme="dark"] { --bg: #14171d; --surface: #1c2029; --ink: #e8ebf2; --muted: #9aa3b4; --line: #2d3340; --accent: #8fa6ff; --tag: #262d40; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg); color: var(--ink); font: 16px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 40px 72px; display: grid; gap: 56px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.05; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.8rem); font-weight: 800; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.5rem, 3.4vw, 2.1rem); font-weight: 800; letter-spacing: -0.01em; }
+h3 { font-size: 1.05rem; font-weight: 800; }
+p { margin: 0; }
+.eyebrow { font: 600 .74rem/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.lede { font-size: 1.12rem; color: var(--muted); max-width: 62ch; }
+.intro { display: grid; gap: 18px; }
+.howto { display: grid; gap: 10px; max-width: 70ch; padding: 16px 18px; border-left: 3px solid var(--accent); background: var(--surface); }
+.howto b { font-weight: 600; }
+
+/* family map */
+.families { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 760px) { .families { grid-template-columns: 1fr; } }
+.fam { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 20px; display: grid; gap: 12px; align-content: start; }
+.fam ul { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.fam li { font: 600 .85rem/1 var(--body); padding: 7px 10px; border-radius: 4px; background: var(--tag); }
+.fam p { color: var(--muted); }
+
+/* shared polish bar */
+.shared { display: grid; gap: 14px; }
+.shared-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.shared-grid div { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; display: grid; gap: 4px; align-content: start; }
+.shared-grid b { font-family: var(--display); font-weight: 800; }
+.shared-grid span { color: var(--muted); font-size: .95rem; }
+
+/* game plates */
+.plates { display: grid; gap: 40px; }
+.plate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; padding-top: 28px; border-top: 1px solid var(--line); }
+@media (max-width: 860px) { .plate { grid-template-columns: 1fr; } }
+.mock { width: 100%; max-width: 100%; aspect-ratio: 400 / 280; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 0 var(--line), 0 14px 30px -18px rgba(0,0,0,.45); }
+.mock svg { display: block; width: 100%; height: 100%; }
+.dir { display: grid; gap: 14px; min-width: 0; }
+.dir-head { display: grid; gap: 6px; }
+.badge { justify-self: start; font: 600 .7rem/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; padding: 5px 8px; border-radius: 3px; background: var(--tag); color: var(--ink); }
+.concept { font-size: 1.04rem; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.sw { display: inline-flex; align-items: center; gap: 6px; font: .72rem/1 var(--mono); color: var(--muted); }
+.sw i { width: 18px; height: 18px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); display: inline-block; }
+.type { font: .78rem/1.4 var(--mono); color: var(--muted); }
+.lists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 520px) { .lists { grid-template-columns: 1fr; } }
+.lists ul { margin: 6px 0 0; padding-left: 1.1em; display: grid; gap: 5px; font-size: .94rem; }
+.lists h3 { font-size: .8rem; font-family: var(--mono); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.assets { font-size: .88rem; color: var(--muted); }
+.assets b { color: var(--ink); font-weight: 600; }
+
+.closing { display: grid; gap: 12px; max-width: 70ch; }
+.closing ol { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+  <header class="intro">
+    <p class="eyebrow">Polish pass · proposal for approval</p>
+    <h1>Notebook Games Art Direction</h1>
+    <p class="lede">One direction per game: what it looks like, how it should feel, and what the polish pass adds. Four grid games stay together as the Notebook Classics pack; the other five become their own distinct games, ready to split out later.</p>
+    <div class="howto">
+      <p><b>How to reply:</b> say "approve all", or name a game and what to change ("Battleship: less blueprint, more wooden board game"). Anything you don't mention I'll treat as approved.</p>
+      <p><b>The mock-ups are direction, not final art.</b> Final builds use proper textures, sprites and animation.</p>
+    </div>
+  </header>
+
+  <section class="families" aria-label="Game families">
+    <div class="fam">
+      <p class="eyebrow">Family · ships as one app</p>
+      <h2>Notebook Classics</h2>
+      <p>Pure pen-on-grid games that belong together. They share real paper (grain, a little shadow, a torn top edge), gel pens and highlighters, and the handwritten UI. Each one gets its own paper and its own pen trick so they don't feel like one game four times.</p>
+      <ul><li>Dots and Boxes</li><li>Tic-Tac-Toe</li><li>Ultimate Tic-Tac-Toe</li><li>SOS</li></ul>
+    </div>
+    <div class="fam">
+      <p class="eyebrow">Standalone · each its own app</p>
+      <h2>Distinct games</h2>
+      <p>Each gets its own world, fonts, palette, sounds and menu screens. They keep the school theme as their origin story, nothing else is shared.</p>
+      <ul><li>Hangman</li><li>Name Place Animal Thing</li><li>Battleship</li><li>Paper Racing</li><li>Pen Fighters</li></ul>
+    </div>
+  </section>
+
+  <section class="shared">
+    <p class="eyebrow">Every game gets this</p>
+    <h2>The AA polish baseline</h2>
+    <div class="shared-grid">
+      <div><b>First-time tutorial</b><span>A 3-step interactive "show me" the first time you open a game, plus a rules card you can reopen. No walls of text.</span></div>
+      <div><b>Juice and feedback</b><span>Every action answers back: stroke animations, squash, particles, small screen shake on big moments, a satisfying win sequence.</span></div>
+      <div><b>Sound design</b><span>Real recorded sounds (pen scratch, chalk, sonar, engine, impacts) from CC0 libraries, with music-free ambience and separate volume sliders.</span></div>
+      <div><b>Own menus and results</b><span>Each game gets a title screen, a setup screen and a results screen with match stats, in its own style.</span></div>
+      <div><b>Phone-first controls</b><span>Big touch targets, gestures that match the real-world action, haptics on Android, landscape and portrait layouts.</span></div>
+      <div><b>Readable for everyone</b><span>Player colours also carry a shape or pattern (colour-blind safe), reduced-motion mode, text sizes that scale.</span></div>
+    </div>
+  </section>
+
+  <section class="plates" aria-label="Game directions">
+
+    <!-- 1. Dots and Boxes -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Dots and Boxes mock-up: graph paper with gel-pen lines and highlighter-filled boxes">
+        <svg viewBox="0 0 400 280">
+          <defs>
+            <pattern id="gp" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0V14" fill="none" stroke="#9fc4dc" stroke-width=".6"/></pattern>
+            <filter id="hl"><feTurbulence baseFrequency=".9" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+          </defs>
+          <rect width="400" height="280" fill="#fbfcf7"/><rect width="400" height="280" fill="url(#gp)"/>
+          <g filter="url(#hl)">
+            <rect x="96" y="66" width="62" height="62" fill="#ffe14d" opacity=".75"/>
+            <rect x="158" y="66" width="62" height="62" fill="#ffe14d" opacity=".75"/>
+            <rect x="96" y="128" width="62" height="62" fill="#7df0b6" opacity=".7"/>
+          </g>
+          <g font-family="Caveat, cursive" font-weight="700" font-size="34" text-anchor="middle">
+            <text x="127" y="108" fill="#1b3fb6">A</text><text x="189" y="108" fill="#1b3fb6">A</text><text x="127" y="170" fill="#0f7a4a">R</text>
+          </g>
+          <g stroke-linecap="round" stroke-width="3.6" fill="none">
+            <path d="M96 66 Q127 64 158 66 T220 66" stroke="#1b3fb6"/><path d="M96 66 Q94 97 96 128 T96 190" stroke="#0f7a4a"/>
+            <path d="M158 66 Q160 97 158 128" stroke="#1b3fb6"/><path d="M220 66 Q222 97 220 128" stroke="#0f7a4a"/>
+            <path d="M96 128 Q127 130 158 128 T220 128" stroke="#1b3fb6"/><path d="M158 128 Q156 159 158 190" stroke="#0f7a4a"/>
+            <path d="M96 190 Q127 192 158 190" stroke="#0f7a4a"/><path d="M220 128 Q250 126 282 128" stroke="#1b3fb6"/>
+            <path d="M282 128 Q284 150 282 168" stroke="#0f7a4a" opacity=".45" stroke-dasharray="2 6"/>
+          </g>
+          <g fill="#2a2a2a">
+            <circle cx="96" cy="66" r="4"/><circle cx="158" cy="66" r="4"/><circle cx="220" cy="66" r="4"/><circle cx="282" cy="66" r="4"/>
+            <circle cx="96" cy="128" r="4"/><circle cx="158" cy="128" r="4"/><circle cx="220" cy="128" r="4"/><circle cx="282" cy="128" r="4"/>
+            <circle cx="96" cy="190" r="4"/><circle cx="158" cy="190" r="4"/><circle cx="220" cy="190" r="4"/><circle cx="282" cy="190" r="6" fill="none" stroke="#0f7a4a" stroke-width="2.5"/>
+            <circle cx="282" cy="190" r="4"/>
+          </g>
+          <g transform="translate(300 214) rotate(-4)"><rect width="86" height="48" rx="4" fill="#fff" stroke="#e1e1d8"/><text x="43" y="22" text-anchor="middle" font-family="Caveat, cursive" font-weight="700" font-size="17" fill="#1b3fb6">Asha 2</text><text x="43" y="40" text-anchor="middle" font-family="Caveat, cursive" font-weight="700" font-size="17" fill="#0f7a4a">Ravi 1</text></g>
+          <text x="20" y="34" font-family="Caveat, cursive" font-weight="700" font-size="24" fill="#2a2a2a">Dots &amp; Boxes</text>
+          <path d="M22 40 Q80 44 140 38" stroke="#ff5c8a" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Notebook Classics</span><h2>Dots and Boxes</h2><p class="concept">Maths graph paper, gel pens, and highlighter fills. Closing a box shades it with that player's highlighter and writes their initial.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#fbfcf7"></i>paper</span><span class="sw"><i style="background:#9fc4dc"></i>grid</span><span class="sw"><i style="background:#ffe14d"></i>highlighter</span><span class="sw"><i style="background:#1b3fb6"></i>gel blue</span><span class="sw"><i style="background:#0f7a4a"></i>gel green</span></div>
+        <p class="type">Caveat (marks, scores) · Patrick Hand (UI)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Swipe draws the line with a real pen stroke and scratch sound</li><li>Box closes: highlighter swipe, "pop", initial written</li><li>Chain captures speed up into a combo with a rising pitch</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Board tilts slightly like paper on a desk; dots have ink bleed</li><li>Hint: the safe-move ghost for beginners (toggle)</li><li>Results: replay of the board filling, final tally on a sticky note</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> CC0 paper-grain texture, recorded pen and highlighter sounds (Freesound CC0, Kenney).</p>
+      </div>
+    </article>
+
+    <!-- 2. Tic-Tac-Toe -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Tic-Tac-Toe mock-up: a stack of sticky notes with a marker grid, X and O and a highlighter win line">
+        <svg viewBox="0 0 400 280">
+          <rect width="400" height="280" fill="#d9cdb8"/>
+          <filter id="sn" x="-10%" y="-10%" width="130%" height="140%"><feDropShadow dx="2" dy="6" stdDeviation="5" flood-opacity=".25"/></filter>
+          <g filter="url(#sn)">
+            <rect x="140" y="44" width="200" height="200" fill="#ff9fc4" transform="rotate(7 240 144)"/>
+            <rect x="120" y="40" width="200" height="200" fill="#7fe3f0" transform="rotate(-3 220 140)"/>
+            <rect x="100" y="36" width="200" height="200" fill="#fff27a" transform="rotate(2 200 136)"/>
+          </g>
+          <g transform="rotate(2 200 136)" stroke-linecap="round" fill="none">
+            <rect x="100" y="36" width="200" height="22" fill="#000" opacity=".05"/>
+            <path d="M168 66 Q166 136 170 206" stroke="#222" stroke-width="5"/><path d="M232 66 Q234 136 230 206" stroke="#222" stroke-width="5"/>
+            <path d="M126 96 Q200 94 274 98" stroke="#222" stroke-width="5"/><path d="M126 160 Q200 162 274 158" stroke="#222" stroke-width="5"/>
+            <path d="M136 72 L158 92 M158 72 L136 92" stroke="#2353e8" stroke-width="6"/>
+            <path d="M202 108 L222 148 M222 108 L202 148" stroke="#2353e8" stroke-width="6" transform="translate(-10 0)"/>
+            <path d="M246 170 L266 196 M266 170 L246 196" stroke="#2353e8" stroke-width="6"/>
+            <circle cx="262" cy="82" r="14" stroke="#e8306f" stroke-width="6"/><circle cx="146" cy="184" r="14" stroke="#e8306f" stroke-width="6"/>
+            <path d="M130 70 L270 200" stroke="#3cf28a" stroke-width="16" opacity=".55"/>
+          </g>
+          <text x="24" y="40" font-family="Permanent Marker, cursive" font-size="22" fill="#2b2b2b">Tic-Tac-Toe</text>
+          <text x="24" y="250" font-family="Permanent Marker, cursive" font-size="15" fill="#2b2b2b">Best of 3 · 1–0</text>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Notebook Classics</span><h2>Tic-Tac-Toe</h2><p class="concept">Played on a stack of sticky notes with fat markers. Each round is a fresh note; the finished one gets peeled off and stuck to the side as the score.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#fff27a"></i>note</span><span class="sw"><i style="background:#7fe3f0"></i>note 2</span><span class="sw"><i style="background:#2353e8"></i>marker X</span><span class="sw"><i style="background:#e8306f"></i>marker O</span><span class="sw"><i style="background:#3cf28a"></i>win</span></div>
+        <p class="type">Permanent Marker (marks, titles) · Patrick Hand (UI)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Marks draw on in two quick strokes with a felt-tip squeak</li><li>Winning line: highlighter swipe, note wiggles</li><li>Round end: note peels off with a paper rip and flies to the score pile</li></ul></div>
+          <div><h3>Polish</h3><ul><li>4×4 and 5×5 use bigger "Post-it XL" notes</li><li>Draw: both players' notes get scribbled and crumpled</li><li>Hard bot gets a smug little doodle when it wins</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> drawn in code and SVG; CC0 paper rip and marker squeak sounds.</p>
+      </div>
+    </article>
+
+    <!-- 3. Ultimate -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Ultimate Tic-Tac-Toe mock-up: squared maths paper, pencil boards, coloured-pencil hatching on won boards and a dashed target board">
+        <svg viewBox="0 0 400 280">
+          <defs><pattern id="sq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#c7d3e8" stroke-width=".5"/></pattern>
+          <pattern id="hx" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><path d="M0 0V6" stroke="#2f6fdb" stroke-width="2" opacity=".5"/></pattern>
+          <pattern id="ho" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-35)"><path d="M0 0V6" stroke="#f08a00" stroke-width="2" opacity=".5"/></pattern></defs>
+          <rect width="400" height="280" fill="#f8f9fb"/><rect width="400" height="280" fill="url(#sq)"/>
+          <rect x="110" y="20" width="80" height="80" fill="url(#hx)"/>
+          <rect x="190" y="100" width="80" height="80" fill="url(#ho)"/>
+          <g stroke="#3d3d3d" stroke-width="3" stroke-linecap="round"><path d="M190 20V260M270 20V260M110 100H350M110 180H350"/></g>
+          <g stroke="#3d3d3d" stroke-width="1" opacity=".6">
+            <path d="M136 26V94M163 26V94M116 46H184M116 73H184"/><path d="M216 26V94M243 26V94M196 46H264M196 73H264"/><path d="M296 26V94M323 26V94M276 46H344M276 73H344"/>
+            <path d="M136 106V174M163 106V174M116 126H184M116 153H184"/><path d="M216 106V174M243 106V174M196 126H264M196 153H264"/><path d="M296 106V174M323 106V174M276 126H344M276 153H344"/>
+            <path d="M136 186V254M163 186V254M116 206H184M116 233H184"/><path d="M216 186V254M243 186V254M196 206H264M196 233H264"/><path d="M296 186V254M323 186V254M276 206H344M276 233H344"/>
+          </g>
+          <path d="M124 34L176 86M176 34L124 86" stroke="#2f6fdb" stroke-width="6" stroke-linecap="round"/>
+          <circle cx="230" cy="140" r="27" stroke="#f08a00" stroke-width="6" fill="none"/>
+          <rect x="272" y="182" width="76" height="76" rx="3" fill="none" stroke="#e0245e" stroke-width="2.5" stroke-dasharray="7 5"/>
+          <path d="M282 192l10 10m0-10l-10 10" stroke="#2f6fdb" stroke-width="2.5" stroke-linecap="round"/><circle cx="316" cy="224" r="7" stroke="#f08a00" stroke-width="2.5" fill="none"/>
+          <text x="18" y="38" font-family="Kalam, cursive" font-weight="700" font-size="17" fill="#3d3d3d">Ultimate</text>
+          <text x="18" y="226" font-family="Kalam, cursive" font-size="14" fill="#e0245e">play here →</text>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Notebook Classics</span><h2>Ultimate Tic-Tac-Toe</h2><p class="concept">The "smart kid" version: squared maths paper, sharp pencil for the boards, coloured pencils for the players. Won boards get shaded and stamped with a big mark.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#f8f9fb"></i>paper</span><span class="sw"><i style="background:#3d3d3d"></i>pencil</span><span class="sw"><i style="background:#2f6fdb"></i>X pencil</span><span class="sw"><i style="background:#f08a00"></i>O pencil</span><span class="sw"><i style="background:#e0245e"></i>target</span></div>
+        <p class="type">Kalam (marks, notes) · Patrick Hand (UI)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Camera eases toward the board you're sent to, then settles</li><li>A red-pencil arrow shows "your move sends them here" before you tap</li><li>Winning a small board: pencil hatching sweeps across it</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Phone: tap a board to zoom in, pinch out to see all</li><li>Margin notes from the teacher-style tutorial</li><li>Results: the meta-board redrawn big with the winning line</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> code and SVG, CC0 pencil sounds.</p>
+      </div>
+    </article>
+
+    <!-- 4. SOS -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="SOS mock-up: crossword-style grid with rubber-stamped S and O tiles and a highlighter score line">
+        <svg viewBox="0 0 400 280">
+          <filter id="stamp"><feTurbulence baseFrequency="1.4" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.6"/><feComposite in="SourceGraphic" operator="in"/></filter>
+          <rect width="400" height="280" fill="#f2efe6"/>
+          <g transform="translate(100 30)">
+            <rect width="220" height="220" fill="#fffdf6" stroke="#2b2b2b" stroke-width="2"/>
+            <g stroke="#2b2b2b" stroke-width="1" opacity=".55"><path d="M44 0V220M88 0V220M132 0V220M176 0V220M0 44H220M0 88H220M0 132H220M0 176H220"/></g>
+            <rect x="132" y="0" width="44" height="44" fill="#2b2b2b"/><rect x="0" y="176" width="44" height="44" fill="#2b2b2b"/>
+            <g font-family="Special Elite, monospace" font-size="30" text-anchor="middle" filter="url(#stamp)">
+              <text x="22" y="76" fill="#c81d25">S</text><text x="66" y="76" fill="#c81d25">O</text><text x="110" y="76" fill="#c81d25">S</text>
+              <text x="66" y="120" fill="#1d4ed8">O</text><text x="154" y="120" fill="#1d4ed8">S</text><text x="110" y="164" fill="#1d4ed8">O</text><text x="198" y="164" fill="#c81d25">S</text><text x="66" y="208" fill="#1d4ed8">S</text>
+            </g>
+            <path d="M8 66 L124 66" stroke="#ffd60a" stroke-width="22" opacity=".5" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(26 70)">
+            <rect width="54" height="54" rx="8" fill="#5b3a29"/><rect x="6" y="6" width="42" height="34" rx="4" fill="#c81d25"/><text x="27" y="32" fill="#fff" text-anchor="middle" font-family="Special Elite, monospace" font-size="24">S</text>
+            <rect y="66" width="54" height="54" rx="8" fill="#5b3a29" opacity=".5"/><text x="27" y="102" fill="#f2efe6" text-anchor="middle" font-family="Special Elite, monospace" font-size="24">O</text>
+          </g>
+          <text x="340" y="70" font-family="Special Elite, monospace" font-size="15" fill="#2b2b2b">RED 3</text><text x="340" y="92" font-family="Special Elite, monospace" font-size="15" fill="#1d4ed8">BLU 1</text>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Notebook Classics</span><h2>SOS</h2><p class="concept">A puzzle-page grid and two rubber stamps. Pick your S or O stamp, thump it down, and every SOS you complete gets highlighted in your colour.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#fffdf6"></i>grid</span><span class="sw"><i style="background:#c81d25"></i>red ink</span><span class="sw"><i style="background:#1d4ed8"></i>blue ink</span><span class="sw"><i style="background:#ffd60a"></i>score</span><span class="sw"><i style="background:#5b3a29"></i>stamp</span></div>
+        <p class="type">Special Elite (stamped letters, scores) · Patrick Hand (UI)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Stamping: press-down squash, uneven ink texture, a solid "thunk"</li><li>Scoring: highlighter sweeps each new SOS, with a multi-score fanfare</li><li>The S/O stamp sits under your thumb; swipe it to switch</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Threat glow (toggle): cells where the next player could score</li><li>Up to 6 ink colours, each with a different stamp pattern</li><li>Results: every SOS replayed as highlighter swipes</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> code and SVG; CC0 stamp-thump sound.</p>
+      </div>
+    </article>
+
+    <!-- 5. Hangman -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Hangman mock-up: chalkboard with wooden frame, chalk gallows and figure, word blanks and crossed-out letters">
+        <svg viewBox="0 0 400 280">
+          <filter id="chalk"><feTurbulence baseFrequency="1.6" numOctaves="2" seed="2"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 -1.6 1.25"/><feComposite in="SourceGraphic" operator="in"/></filter>
+          <filter id="board"><feTurbulence baseFrequency=".02 .5" numOctaves="2" seed="9" result="n"/><feColorMatrix in="n" values="0 0 0 0 .18  0 0 0 0 .31  0 0 0 0 .25  0 0 0 .3 0"/><feComposite in2="SourceGraphic" operator="over"/></filter>
+          <rect width="400" height="280" fill="#7a4b2a"/>
+          <rect x="12" y="12" width="376" height="246" fill="#2d4a3e" filter="url(#board)"/>
+          <ellipse cx="300" cy="200" rx="70" ry="22" fill="#fff" opacity=".05"/>
+          <g stroke="#f4f1e8" stroke-width="4" stroke-linecap="round" fill="none" filter="url(#chalk)">
+            <path d="M50 230H150M80 230V48H160V70"/><path d="M80 82L104 48"/>
+            <circle cx="160" cy="88" r="17"/><path d="M160 105V160M160 120L138 142M160 120L182 140M160 160L144 194"/>
+          </g>
+          <g font-family="Fredericka the Great, serif" font-size="30" fill="#f4f1e8" filter="url(#chalk)" text-anchor="middle">
+            <text x="222" y="150">G</text><text x="290" y="150">A</text><text x="324" y="150">F</text>
+          </g>
+          <g stroke="#f4f1e8" stroke-width="3" stroke-linecap="round" filter="url(#chalk)"><path d="M210 158h24M244 158h24M278 158h24M312 158h24M346 158h24"/></g>
+          <g font-family="Gochi Hand, cursive" font-size="18" fill="#f4f1e8" opacity=".85" filter="url(#chalk)"><text x="210" y="196">E  R  T  S  M</text></g>
+          <path d="M206 190L236 184M240 190L270 184" stroke="#ffd166" stroke-width="2.5" filter="url(#chalk)"/>
+          <text x="210" y="62" font-family="Gochi Hand, cursive" font-size="17" fill="#ffd166" filter="url(#chalk)">Animal · 5 letters</text>
+          <rect x="300" y="256" width="60" height="16" rx="3" fill="#d9c9a8"/><rect x="40" y="258" width="34" height="8" rx="2" fill="#f4f1e8"/>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Standalone</span><h2>Hangman</h2><p class="concept">A classroom chalkboard. Chalk strokes with real grain, a wooden frame and tray, eraser smudges from earlier rounds, and dust when a stroke lands.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#2d4a3e"></i>board</span><span class="sw"><i style="background:#f4f1e8"></i>chalk</span><span class="sw"><i style="background:#ffd166"></i>yellow chalk</span><span class="sw"><i style="background:#ff8fab"></i>pink chalk</span><span class="sw"><i style="background:#7a4b2a"></i>frame</span></div>
+        <p class="type">Fredericka the Great (word, titles) · Gochi Hand (UI, letters)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Each wrong guess: one chalk stroke screeches on, with dust</li><li>Right letter: chalk taps it into every blank</li><li>Solving: chalk underline flourish; losing: the board gets wiped</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Each guesser writes in their own chalk colour</li><li>Setter picks their word in a "teacher's notebook" overlay others can't see</li><li>Ambient classroom murmur (volume slider, off by default)</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> CC0 chalkboard and wood textures (ambientCG / Poly Haven); CC0 chalk-scrape and eraser sounds.</p>
+      </div>
+    </article>
+
+    <!-- 6. NPAT -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Name Place Animal Thing mock-up: pop quiz answer sheet on a clipboard with red teacher marks and a gold star">
+        <svg viewBox="0 0 400 280">
+          <rect width="400" height="280" fill="#3c6e8f"/>
+          <rect x="62" y="22" width="276" height="250" rx="10" fill="#a9784e"/>
+          <rect x="76" y="40" width="248" height="230" fill="#fff"/>
+          <rect x="160" y="12" width="80" height="30" rx="6" fill="#bfc5cc" stroke="#8a929b"/>
+          <text x="90" y="66" font-family="Special Elite, monospace" font-size="15" fill="#222">POP QUIZ</text>
+          <text x="214" y="66" font-family="Special Elite, monospace" font-size="12" fill="#222">LETTER:</text>
+          <rect x="272" y="48" width="36" height="28" fill="none" stroke="#d62828" stroke-width="2.5"/><text x="290" y="70" text-anchor="middle" font-family="Permanent Marker, cursive" font-size="22" fill="#d62828">M</text>
+          <g stroke="#9db7d4" stroke-width="1"><path d="M84 96H316M84 126H316M84 156H316M84 186H316M84 216H316"/></g>
+          <g font-family="Special Elite, monospace" font-size="10" fill="#555"><text x="86" y="92">NAME</text><text x="86" y="122">PLACE</text><text x="86" y="152">ANIMAL</text><text x="86" y="182">THING</text></g>
+          <g font-family="Kalam, cursive" font-size="17" fill="#1b3fb6"><text x="148" y="94">Meera</text><text x="148" y="124">Mumbai</text><text x="148" y="154">Mongoose</text><text x="148" y="184">Mirror</text></g>
+          <g stroke="#d62828" stroke-width="2.5" fill="none" stroke-linecap="round"><path d="M240 86l6 7 12-14"/><path d="M240 116l6 7 12-14"/><path d="M240 176l6 7 12-14"/></g>
+          <g font-family="Permanent Marker, cursive" font-size="14" fill="#d62828"><text x="266" y="94">+5</text><text x="266" y="124">+10</text><text x="266" y="184">+10</text><text x="236" y="234">35</text></g>
+          <path d="M228 238 Q262 226 300 240" stroke="#d62828" stroke-width="2" fill="none"/>
+          <path d="M262 150l5 10 11 1-8 7 3 11-11-6-10 6 3-11-8-7 11-1z" fill="#f7c948" stroke="#c99a12"/>
+          <text x="292" y="162" font-family="Kalam, cursive" font-size="11" fill="#b8860b">unique!</text>
+          <g transform="translate(338 196) rotate(14)"><rect width="46" height="46" rx="23" fill="#d62828"/><text x="23" y="29" text-anchor="middle" font-family="Saira Stencil One, sans-serif" font-size="13" fill="#fff">STOP</text></g>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Standalone</span><h2>Name, Place, Animal, Thing</h2><p class="concept">A pop quiz. Everyone gets a typed answer sheet on a clipboard, fills it in by hand, and the review phase is a teacher grading with a red pen and gold stars.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#fff"></i>sheet</span><span class="sw"><i style="background:#1b3fb6"></i>answer ink</span><span class="sw"><i style="background:#d62828"></i>red pen</span><span class="sw"><i style="background:#f7c948"></i>gold star</span><span class="sw"><i style="background:#a9784e"></i>clipboard</span></div>
+        <p class="type">Special Elite (printed form) · Kalam (answers) · Permanent Marker (grading)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Letter reveal: a slot-machine roll of letters that stamps down</li><li>STOP: a big red button slam, the sheet shakes, a school bell rings</li><li>Grading: ticks and +10s are written live, unique answers get a star sticker</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Phone: one category per card, swipe to the next, keyboard always open</li><li>Challenges look like a hand raised in class, votes as thumbs</li><li>Results: report card with grades per category</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> SVG clipboard and stickers; CC0 school bell, pencil writing and stamp sounds.</p>
+      </div>
+    </article>
+
+    <!-- 7. Battleship -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Battleship mock-up: dark blueprint sea grid with a sonar sweep, white ship outlines, hit and miss markers">
+        <svg viewBox="0 0 400 280">
+          <defs>
+            <pattern id="bp" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#5b8fc7" stroke-width=".7" opacity=".55"/></pattern>
+            <radialGradient id="sweep" cx="0" cy="0" r="1"><stop offset="0" stop-color="#7cf5c8" stop-opacity=".5"/><stop offset="1" stop-color="#7cf5c8" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="400" height="280" fill="#0d2a4a"/><rect x="40" y="44" width="220" height="220" fill="url(#bp)"/>
+          <rect x="40" y="44" width="220" height="220" fill="none" stroke="#8fb7e3" stroke-width="1.5"/>
+          <path d="M150 154 L150 44 A110 110 0 0 1 248 104 Z" fill="url(#sweep)" transform="rotate(20 150 154)"/>
+          <circle cx="150" cy="154" r="70" fill="none" stroke="#7cf5c8" stroke-width=".8" opacity=".4"/><circle cx="150" cy="154" r="105" fill="none" stroke="#7cf5c8" stroke-width=".8" opacity=".25"/>
+          <path d="M70 80 h80 a11 11 0 0 1 0 22 h-80 l-8-11z" fill="none" stroke="#eaf3ff" stroke-width="1.6"/>
+          <path d="M80 91h60M100 84v14M120 84v14" stroke="#eaf3ff" stroke-width=".8" opacity=".7"/>
+          <g transform="translate(205 186)"><circle r="9" fill="#ff5d3a"/><circle r="15" fill="none" stroke="#ff5d3a" stroke-width="2" opacity=".6"/><path d="M-4 -12 q4 -10 8 0" stroke="#ffb347" stroke-width="3" fill="none"/></g>
+          <g fill="none" stroke="#eaf3ff" opacity=".8"><circle cx="117" cy="209" r="5"/><circle cx="117" cy="209" r="10" opacity=".4"/><circle cx="183" cy="121" r="5"/></g>
+          <g font-family="IBM Plex Mono, monospace" font-size="9" fill="#8fb7e3"><text x="47" y="38">A   B   C   D   E   F   G   H   I   J</text></g>
+          <text x="276" y="64" font-family="Saira Stencil One, sans-serif" font-size="22" fill="#eaf3ff">FLEET</text>
+          <text x="276" y="88" font-family="Saira Stencil One, sans-serif" font-size="22" fill="#eaf3ff">COMMAND</text>
+          <g font-family="IBM Plex Mono, monospace" font-size="10" fill="#7cf5c8"><text x="276" y="120">TARGET  E7</text><text x="276" y="138">STATUS  HIT</text><text x="276" y="156" fill="#ff5d3a">CRUISER SUNK</text><text x="276" y="186" fill="#8fb7e3">ENEMY  4 AFLOAT</text><text x="276" y="204" fill="#8fb7e3">YOURS  5 AFLOAT</text></g>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Standalone</span><h2>Battleship</h2><p class="concept">Fleet Command: a naval blueprint on a sonar console. Your fleet is a technical drawing; the enemy grid is a dark sea a sonar sweeps across. Hits burn, misses ripple.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#0d2a4a"></i>deep sea</span><span class="sw"><i style="background:#8fb7e3"></i>blueprint</span><span class="sw"><i style="background:#eaf3ff"></i>linework</span><span class="sw"><i style="background:#7cf5c8"></i>sonar</span><span class="sw"><i style="background:#ff5d3a"></i>hit</span></div>
+        <p class="type">Saira Stencil One (titles, callouts) · IBM Plex Mono (HUD, coordinates)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Firing: a shell arc, a beat of suspense, then a splash or a fireball with screen shake</li><li>Sinking: the ship silhouette breaks apart, a radio call-out reads its name</li><li>Placement: ships snap with a metallic clunk and a blueprint dimension line</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Top-down ship art per class (carrier, battleship, cruiser, sub, destroyer)</li><li>Hand-off screen for pass &amp; play styled as "classified, eyes only"</li><li>Results: hit-rate, longest streak, a heat map of everyone's shots</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> Kenney "Pirate/Naval" CC0 sprites or custom SVG ships; CC0 explosion, splash, sonar-ping and radio sounds.</p>
+      </div>
+    </article>
+
+    <!-- 8. Paper Racing -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Paper Racing mock-up: graph-paper track with marker kerbs, two top-down cars, dotted racing lines and a candidate-move ring">
+        <svg viewBox="0 0 400 280">
+          <defs><pattern id="rp" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M16 0H0V16" fill="none" stroke="#b9d3e6" stroke-width=".6"/></pattern>
+          <pattern id="kerb" width="16" height="10" patternUnits="userSpaceOnUse"><rect width="8" height="10" fill="#e63946"/><rect x="8" width="8" height="10" fill="#fff"/></pattern>
+          <pattern id="chk" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="#111"/><rect x="4" y="4" width="4" height="4" fill="#111"/></pattern></defs>
+          <rect width="400" height="280" fill="#fbfbf6"/><rect width="400" height="280" fill="url(#rp)"/>
+          <path d="M40 140 C40 40 360 40 360 140 C360 240 40 240 40 140 Z" fill="none" stroke="#2b2b2b" stroke-width="64" opacity=".07"/>
+          <path d="M40 140 C40 40 360 40 360 140 C360 240 40 240 40 140 Z" fill="none" stroke="#2b2b2b" stroke-width="66" stroke-opacity="0" />
+          <path d="M8 140 C8 12 392 12 392 140 C392 268 8 268 8 140 Z" fill="none" stroke="#1f1f1f" stroke-width="3"/>
+          <path d="M72 140 C72 72 328 72 328 140 C328 208 72 208 72 140 Z" fill="none" stroke="#1f1f1f" stroke-width="3"/>
+          <path d="M72 140 C72 72 328 72 328 140" fill="none" stroke="url(#kerb)" stroke-width="7" opacity=".9"/>
+          <rect x="190" y="12" width="12" height="62" fill="url(#chk)"/>
+          <path d="M120 40 L160 30 L208 28 L256 32" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="2 5" fill="none" stroke-linecap="round"/>
+          <path d="M110 58 L150 50 L196 48 L232 52" stroke="#e63946" stroke-width="2" stroke-dasharray="2 5" fill="none" stroke-linecap="round"/>
+          <g transform="translate(256 32) rotate(8)"><rect x="-13" y="-7" width="26" height="14" rx="5" fill="#1d4ed8"/><rect x="-2" y="-5" width="8" height="10" rx="2" fill="#bcd3ff"/><rect x="-11" y="-9" width="6" height="3" fill="#111"/><rect x="5" y="-9" width="6" height="3" fill="#111"/><rect x="-11" y="6" width="6" height="3" fill="#111"/><rect x="5" y="6" width="6" height="3" fill="#111"/></g>
+          <g transform="translate(232 52) rotate(6)"><rect x="-13" y="-7" width="26" height="14" rx="5" fill="#e63946"/><rect x="-2" y="-5" width="8" height="10" rx="2" fill="#ffd0d4"/></g>
+          <g fill="none" stroke="#1d4ed8" stroke-width="1.6"><circle cx="292" cy="38" r="4"/><circle cx="308" cy="38" r="4"/><circle cx="324" cy="38" r="4"/><circle cx="292" cy="54" r="4"/><circle cx="308" cy="54" r="4" fill="#1d4ed8"/><circle cx="324" cy="54" r="4"/><circle cx="292" cy="22" r="4"/><circle cx="308" cy="22" r="4"/></g>
+          <path d="M320 18l8 8m0-8l-8 8" stroke="#e63946" stroke-width="1.6"/>
+          <g transform="translate(112 112)"><rect width="176" height="58" rx="6" fill="#111"/><text x="12" y="24" font-family="Racing Sans One, sans-serif" font-size="18" fill="#fff">LAP 2/3</text><text x="98" y="24" font-family="Racing Sans One, sans-serif" font-size="18" fill="#ffd60a">P1</text><text x="12" y="46" font-family="JetBrains Mono, monospace" font-size="12" fill="#9be7ff">SPEED 4 · GAP +2</text></g>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Standalone</span><h2>Paper Racing</h2><p class="concept">Grid Prix: graph paper turned into a race weekend. Marker-drawn circuits with kerbs and pit boards, toy-car sprites, dotted racing lines, and a TV-style timing overlay.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#fbfbf6"></i>paper</span><span class="sw"><i style="background:#1f1f1f"></i>marker</span><span class="sw"><i style="background:#e63946"></i>kerb red</span><span class="sw"><i style="background:#111"></i>HUD</span><span class="sw"><i style="background:#ffd60a"></i>position</span></div>
+        <p class="type">Racing Sans One (HUD, titles) · JetBrains Mono (numbers) · Patrick Hand (menus)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Cars drive along the segment with a little drift and skid marks at high speed</li><li>Crash: spin-out, smoke puff, "pit stop" counter for lost turns</li><li>Finish: chequered flag wave, podium with confetti</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Pick your car colour and number; ghost line of your best lap</li><li>Named circuits with a track preview and difficulty</li><li>Results: race chart of positions per turn and fastest lap</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> Kenney "Racing Pack" CC0 top-down cars, CC0 engine and tyre sounds.</p>
+      </div>
+    </article>
+
+    <!-- 9. Pen Fighters -->
+    <article class="plate">
+      <div class="mock" role="img" aria-label="Pen Fighters mock-up: top-down wooden desk with an open notebook, two glossy pens and a comic impact burst">
+        <svg viewBox="0 0 400 280">
+          <defs>
+            <filter id="wood"><feTurbulence type="fractalNoise" baseFrequency=".008 .2" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .34  0 0 0 0 .18  0 0 0 .55 .45"/></filter>
+            <linearGradient id="penB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6fa1ff"/><stop offset=".45" stop-color="#1d4ed8"/><stop offset="1" stop-color="#0b2a7a"/></linearGradient>
+            <linearGradient id="penR" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a8a"/><stop offset=".45" stop-color="#d62828"/><stop offset="1" stop-color="#7a1010"/></linearGradient>
+            <filter id="ds" x="-20%" y="-50%" width="140%" height="200%"><feDropShadow dx="3" dy="6" stdDeviation="4" flood-opacity=".35"/></filter>
+          </defs>
+          <rect width="400" height="280" fill="#a0693a"/><rect width="400" height="280" filter="url(#wood)"/>
+          <g filter="url(#ds)"><rect x="46" y="34" width="308" height="214" rx="4" fill="#fbfbf4"/></g>
+          <rect x="196" y="34" width="8" height="214" fill="#d7d3c4"/>
+          <g stroke="#a9c7e8" stroke-width=".8"><path d="M54 70H192M54 92H192M54 114H192M54 136H192M54 158H192M54 180H192M54 202H192M54 224H192M208 70H346M208 92H346M208 114H346M208 136H346M208 158H346M208 180H346M208 202H346M208 224H346"/></g>
+          <g filter="url(#ds)">
+            <g transform="translate(128 150) rotate(-18)"><rect x="-56" y="-7" width="100" height="14" rx="7" fill="url(#penB)"/><path d="M44 -7 L62 0 L44 7Z" fill="#d9d9d9"/><rect x="-60" y="-8" width="20" height="16" rx="4" fill="#0b2a7a"/><rect x="-48" y="-11" width="30" height="4" rx="2" fill="#c0c7d6"/></g>
+            <g transform="translate(262 116) rotate(28)"><rect x="-50" y="-7" width="100" height="14" rx="7" fill="url(#penR)"/><path d="M50 -7 L68 0 L50 7Z" fill="#d9d9d9"/><rect x="-54" y="-8" width="20" height="16" rx="4" fill="#7a1010"/></g>
+          </g>
+          <path d="M180 130 l18 -28 l6 20 l22 -14 l-6 22 l24 4 l-22 12 l14 18 l-24 -4 l-4 22 l-12 -18 l-18 14 l2 -22 l-22 -2 l18 -14z" fill="#ffd60a" stroke="#1d1d1d" stroke-width="2.5"/>
+          <text x="214" y="146" text-anchor="middle" font-family="Bangers, cursive" font-size="24" fill="#d62828" transform="rotate(-8 214 146)">BONK!</text>
+          <path d="M60 196 q20 -10 40 -2" stroke="#1d4ed8" stroke-width="2" stroke-dasharray="3 5" fill="none" opacity=".6"/>
+          <g transform="translate(18 18)"><rect width="88" height="26" rx="13" fill="#1d1d1d"/><text x="44" y="18" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="13" fill="#fff">♥ ♥  vs  ♥</text></g>
+        </svg>
+      </div>
+      <div class="dir">
+        <div class="dir-head"><span class="badge">Standalone</span><h2>Pen Fighters</h2><p class="concept">Desk Duel: a real wooden school desk seen from above, with soft shadows and glossy pens that look like toys. Every hit gets a comic-book impact; knockouts get slow motion.</p></div>
+        <div class="swatches"><span class="sw"><i style="background:#a0693a"></i>desk</span><span class="sw"><i style="background:#fbfbf4"></i>notebook</span><span class="sw"><i style="background:#1d4ed8"></i>pen blue</span><span class="sw"><i style="background:#d62828"></i>pen red</span><span class="sw"><i style="background:#ffd60a"></i>impact</span></div>
+        <p class="type">Bangers (impacts, titles) · Baloo 2 (HUD, menus)</p>
+        <div class="lists">
+          <div><h3>Feel</h3><ul><li>Pull-back shows a rubber-band aim and power ring; release with a "flick" snap</li><li>Collisions: spark, "BONK/CLACK" burst sized by impact, short hit-stop</li><li>Knockout: slow motion, the pen tumbles off the edge with a fading clatter</li></ul></div>
+          <div><h3>Polish</h3><ul><li>Pen skins: ballpoint, gel, highlighter, fountain pen (cosmetic)</li><li>Desk items as obstacles: eraser, ruler, sharpener, coins</li><li>Results: highlight replay of the knockout flick</li></ul></div>
+        </div>
+        <p class="assets"><b>Assets:</b> CC0 wood and paper textures (ambientCG / Poly Haven); pens as SVG with gradients; CC0 plastic clack and desk thump sounds.</p>
+      </div>
+    </article>
+  </section>
+
+  <section class="closing">
+    <p class="eyebrow">After you approve</p>
+    <h2>How the polish pass runs</h2>
+    <ol>
+      <li>Each game gets its own theme folder (fonts, palette, textures, sounds), so splitting later is a copy, not a rewrite.</li>
+      <li>One Claude agent per game builds its direction in a separate branch: art first, then feel, then menus and results.</li>
+      <li>I review every game in the browser at phone and desktop size, fix what's off, and merge them one by one.</li>
+      <li>Asset credits (all CC0 or similar) go into a CREDITS file per game.</li>
+    </ol>
+  </section>
+</div>

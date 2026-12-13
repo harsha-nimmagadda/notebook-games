@@ -94,3 +94,20 @@ Budget: a mid-range phone must hold 60 fps while animating. Check with `?debug` 
 - **No per-frame `shadowBlur`, `filter` or big gradients**, and no per-frame allocation in hot loops.
 - **Network**: views are sent after every change; keep them small (a few KB). Large ones are chunked by the transport
   but still cost time on phones.
+
+## Polish pass (approved art direction: `docs/art-direction.html`)
+
+The Notebook Classics pack (Dots and Boxes, Tic-Tac-Toe, Ultimate Tic-Tac-Toe, SOS) shares one paper-and-ink family
+kit in `src/games/_classics/`. Hangman, Name-Place-Animal-Thing, Battleship, Paper Racing and Pen Fighters are fully
+distinct and must not depend on another game's folder (they will be split into their own apps later).
+
+Hooks for per-game looks (all optional, see `src/games/types.ts`):
+- **Theme scope**: the shell sets `<html data-game="<id>">` on the game page, lobby and match. Import the game's own
+  stylesheet from its `index.ts` and scope every rule under `html[data-game="<id>"]` (it may restyle the shell's top
+  bar `.mbar`, player strip `.strip .chip`, dialogs `.modal`, buttons `.btn`, curtain `.curtain`, banner `.turn-banner`).
+- **`renderHero()`**: title art for the game page. **`renderResults(ctx)`**: custom panel in the results dialog.
+- **Recorded sounds**: `src/audio/samples.ts` (`SampleBank`), respects shared mute/volume. Prefer `.mp3`.
+- **Assets** live in `src/games/<id>/assets/` and are imported (Vite hashes them). Only CC0 / public-domain or
+  equivalent licences; every asset is listed in `src/games/<id>/CREDITS.md` (name, author, source URL, licence).
+  Budget: keep a game's assets under ~2 MB total (compress textures to webp/jpg, sounds to short mono mp3).
+- Fonts: self-host via `@fontsource/<family>` packages (works offline in the PWA), imported from the game's index.ts.
