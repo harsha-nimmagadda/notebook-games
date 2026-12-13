@@ -1,4 +1,5 @@
 import '@fontsource/caveat/700.css';
+import './theme.css';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';
@@ -19,7 +20,29 @@ const icon = `
   <path d="${svgPenLine(50, 20, 80, 20, 7)}" stroke="#d32f2f" stroke-width="4"/>
   ${dots}`;
 
-const sizeText = (s: DBSettings) => `${s.cols}×${s.rows}`;
+/** Title panel: a small drawn board on graph paper. */
+function renderHero(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'db-hero';
+  const grid = Array.from({ length: 13 }, (_, i) => `<path d="M${i * 10 + 5} 5V125M5 ${i * 10 + 5}H125" stroke="rgba(70,120,200,.28)" stroke-width="1"/>`).join('');
+  const P = [25, 65, 105];
+  const dotsSvg = P.flatMap((y) => P.map((x) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#26262e"/>`)).join('');
+  el.innerHTML = `<svg viewBox="0 0 130 130" width="100%" height="100%" aria-hidden="true">
+    <rect x="3" y="3" width="124" height="124" rx="2" fill="#fbf8ee" stroke="rgba(120,100,60,.35)"/>${grid}
+    <path d="M26 27 L64 26 L65 64 L26 65 Z" fill="#7dd3fc" opacity=".6"/>
+    <text x="45" y="55" text-anchor="middle" font-family="Caveat, cursive" font-weight="700" font-size="34" fill="#1d4ed8">H</text>
+    <path d="${svgPenLine(25, 25, 65, 25, 1)}" stroke="#1d4ed8" stroke-width="3.4" fill="none"/>
+    <path d="${svgPenLine(25, 25, 25, 65, 2)}" stroke="#1d4ed8" stroke-width="3.4" fill="none"/>
+    <path d="${svgPenLine(65, 25, 65, 65, 3)}" stroke="#1d4ed8" stroke-width="3.4" fill="none"/>
+    <path d="${svgPenLine(25, 65, 65, 65, 4)}" stroke="#1d4ed8" stroke-width="3.4" fill="none"/>
+    <path d="${svgPenLine(65, 25, 105, 25, 5)}" stroke="#d32f2f" stroke-width="3.4" fill="none"/>
+    <path d="${svgPenLine(105, 25, 105, 65, 6)}" stroke="#d32f2f" stroke-width="3.4" fill="none"/>
+    <path d="${svgPenLine(65, 65, 65, 105, 7)}" stroke="#d32f2f" stroke-width="3.4" fill="none"/>
+    ${dotsSvg}</svg>`;
+  return el;
+}
+
+const sizeText =(s: DBSettings) => `${s.cols}×${s.rows}`;
 
 const game: GameDef<DBState, DBAction, DBView, DBSettings> = {
   id: 'dots-and-boxes',
@@ -64,6 +87,7 @@ const game: GameDef<DBState, DBAction, DBView, DBSettings> = {
   },
   engine,
   createUI,
+  renderHero,
 };
 
 export default game;

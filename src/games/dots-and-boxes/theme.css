@@ -1,0 +1,58 @@
+/* Dots and Boxes: graph paper, gel pens, sticky-note scoreboard. Everything scoped to this game. */
+html[data-game="dots-and-boxes"] {
+  --bg: #f3efe3;
+  --panel: #fffef8;
+  --panel-2: #eef3fb;
+  --border: #b7c6e2;
+  --accent: #1d4ed8;
+}
+html[data-game="dots-and-boxes"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .55), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(120, 95, 55, .035) 0 2px, transparent 2px 5px),
+    #e7dfcd;
+}
+html[data-game="dots-and-boxes"] .mbar {
+  background: linear-gradient(#fffef8, #f6f3e6);
+  border-bottom: 2px solid rgba(70, 120, 200, .35);
+  box-shadow: 0 3px 8px -4px rgba(60, 45, 20, .35);
+}
+html[data-game="dots-and-boxes"] .mbar-title h2 { font-family: 'Caveat', var(--font); font-weight: 700; font-size: 1.8rem; letter-spacing: .01em; }
+html[data-game="dots-and-boxes"] .strip { gap: 10px; padding-top: 8px; }
+html[data-game="dots-and-boxes"] .strip .chip {
+  position: relative; border: 0; border-radius: 2px 2px 6px 3px; padding: 7px 12px 5px; min-height: 36px;
+  background: linear-gradient(#fff6a8, #fdec86); color: #3a3320;
+  box-shadow: 1px 3px 5px rgba(60, 45, 20, .3);
+  transform: rotate(-1.2deg); font-family: 'Caveat', var(--font); font-size: 1.25rem; font-weight: 700;
+}
+html[data-game="dots-and-boxes"] .strip .chip:nth-child(even) { transform: rotate(1.4deg); }
+html[data-game="dots-and-boxes"] .strip .chip::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--ink); opacity: .85; border-radius: 2px 2px 0 0;
+}
+html[data-game="dots-and-boxes"] .strip .chip.active { transform: translateY(-3px) rotate(-2deg) scale(1.06); box-shadow: 2px 7px 9px rgba(60, 45, 20, .35); box-shadow: 2px 7px 9px rgba(60, 45, 20, .35), 0 0 0 2px var(--ink); }
+html[data-game="dots-and-boxes"] .strip .chip.won { background: linear-gradient(#bef264, #a3e635); color: #1f2e05; }
+html[data-game="dots-and-boxes"] .strip .chip .chip-score { font-size: 1.5rem; line-height: 1; color: var(--ink); }
+html[data-game="dots-and-boxes"] .btn {
+  border: 1.5px solid #5a6b8c; border-radius: 6px 9px 7px 10px; background: #fffef8; box-shadow: 0 2px 0 rgba(60, 70, 100, .35);
+}
+html[data-game="dots-and-boxes"] .btn.primary { background: #1d4ed8; color: #fff; border-color: #15389c; box-shadow: 0 2px 0 #15389c; }
+html[data-game="dots-and-boxes"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="dots-and-boxes"] .modal {
+  background:
+    linear-gradient(90deg, transparent 31px, rgba(220, 70, 70, .35) 31px 32px, transparent 32px),
+    repeating-linear-gradient(0deg, transparent 0 23px, rgba(70, 120, 200, .16) 23px 24px),
+    #fffef8;
+  border: 1px solid #b7c6e2; border-radius: 6px; box-shadow: 0 14px 40px rgba(40, 30, 10, .35);
+}
+html[data-game="dots-and-boxes"] .modal-head .modal-title { font-family: 'Caveat', var(--font); font-size: 1.8rem; font-weight: 700; }
+html[data-game="dots-and-boxes"] .modal-body { padding-left: 44px; }
+html[data-game="dots-and-boxes"] .turn-banner {
+  background: linear-gradient(#fff6a8, #fdec86); border: 0; border-radius: 3px; color: #2d2a1a;
+  font-family: 'Caveat', var(--font); font-weight: 700; box-shadow: 3px 6px 10px rgba(60, 45, 20, .35);
+}
+html[data-game="dots-and-boxes"] .turn-banner::before {
+  content: ''; position: absolute; left: 50%; top: -9px; width: 54px; height: 16px; margin-left: -27px;
+  background: rgba(255, 255, 255, .55); border: 1px solid rgba(0, 0, 0, .08); transform: rotate(-2deg);
+}
+html[data-game="dots-and-boxes"] .db-hero { width: 150px; height: 150px; flex: none; filter: drop-shadow(2px 4px 4px rgba(60, 45, 20, .3)); transform: rotate(-3deg); }
+html[data-game="dots-and-boxes"] .db-wrap .paper-box { padding: 0; }
