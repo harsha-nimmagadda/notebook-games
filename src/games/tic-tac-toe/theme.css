@@ -82,4 +82,8 @@ html[data-game="tic-tac-toe"] .ttt-res-list li { display: flex; justify-content:
 html[data-game="tic-tac-toe"] .ttt-res-name { color: var(--ink); font-weight: 700; }
 html[data-game="tic-tac-toe"] .ttt-res-note { margin: 0; font-family: 'Permanent Marker', var(--font); font-size: 1rem; }
 
+@media (max-height: 520px) and (min-aspect-ratio: 11/10) {
+  html[data-game="tic-tac-toe"] .ttt-coach { left: auto; right: 10px; bottom: 10px; transform: rotate(-1deg); width: 230px; font-size: .9rem; }
+  html[data-game="tic-tac-toe"] .ttt-help { left: 10px; right: auto; top: 10px; width: 36px; height: 36px; }
+}
 html[data-game="tic-tac-toe"] .ttt-hero { width: 150px; height: 150px; flex: none; filter: drop-shadow(2px 4px 4px rgba(60, 45, 20, .3)); transform: rotate(-3deg); }
