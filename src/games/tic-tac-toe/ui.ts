@@ -178,11 +178,11 @@ export function createUI(ctx: UICtx<TTTAction, TTTSettings>): GameUI<TTTView> {
     let li = 0;
     for (let k = 1; k < v.size; k++) {
       const p = clamp01(gp * n - li++);
-      markerLine(g, ox + k * cell, oy - ext, ox + k * cell, oy + cell * v.size + ext, { color: INK, width: gw, seed: k * 3 + 1, progress: p, wobble: 1.8 });
+      markerLine(g, ox + k * cell, oy - ext, ox + k * cell, oy + cell * v.size + ext, { color: INK, width: gw, seed: k * 3 + 1, progress: p, wobble: 1.1 });
     }
     for (let k = 1; k < v.size; k++) {
       const p = clamp01(gp * n - li++);
-      markerLine(g, ox - ext, oy + k * cell, ox + cell * v.size + ext, oy + k * cell, { color: INK, width: gw, seed: k * 5 + 2, progress: p, wobble: 1.8 });
+      markerLine(g, ox - ext, oy + k * cell, ox + cell * v.size + ext, oy + k * cell, { color: INK, width: gw, seed: k * 5 + 2, progress: p, wobble: 1.1 });
     }
     // Hover preview.
     if (!frozen && canAct && viewer !== null && hover >= 0 && !v.roundOver && v.board[hover] === -1) {

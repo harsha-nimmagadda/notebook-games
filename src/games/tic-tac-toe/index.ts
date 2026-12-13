@@ -1,4 +1,5 @@
 import '@fontsource/permanent-marker/400.css';
+import './theme.css';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';
@@ -39,6 +40,28 @@ const icon = `
   <!-- Blue diagonal strike-through -->
   <path d="${svgPenLine(12, 12, 88, 88, 11)}" stroke="#1d4ed8" stroke-width="3.5" stroke-linecap="round"/>
 `;
+
+/** Title panel: a small sticky note with a game in progress. */
+function renderHero(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'ttt-hero';
+  el.innerHTML = `<svg viewBox="0 0 130 130" width="100%" height="100%" aria-hidden="true">
+    <rect x="14" y="16" width="104" height="104" fill="#bfe0ff" transform="rotate(5 66 68)"/>
+    <rect x="10" y="12" width="104" height="104" fill="#ffc2d4" transform="rotate(-3 62 64)"/>
+    <rect x="8" y="8" width="108" height="108" fill="#fff17a" stroke="rgba(120,100,30,.25)"/>
+    <rect x="8" y="8" width="108" height="10" fill="rgba(0,0,0,.07)"/>
+    <path d="${svgPenLine(47, 26, 47, 100, 21)}" stroke="#1f1f26" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+    <path d="${svgPenLine(77, 26, 77, 100, 22)}" stroke="#1f1f26" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+    <path d="${svgPenLine(22, 51, 102, 51, 23)}" stroke="#1f1f26" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+    <path d="${svgPenLine(22, 76, 102, 76, 24)}" stroke="#1f1f26" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+    <path d="M26 30 L40 44 M40 30 L26 44" stroke="#1d4ed8" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="62" cy="64" r="9" fill="none" stroke="#d32f2f" stroke-width="5.5"/>
+    <path d="M86 80 L100 94 M100 80 L86 94" stroke="#1d4ed8" stroke-width="5.5" stroke-linecap="round"/>
+    <path d="M26 56 L40 70 M40 56 L26 70" stroke="#1d4ed8" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="87" cy="38" r="9" fill="none" stroke="#d32f2f" stroke-width="5.5"/>
+    <path d="M24 98 L56 98" stroke="#7dd3fc" stroke-width="14" opacity=".55"/></svg>`;
+  return el;
+}
 
 const game: GameDef<TTTState, TTTAction, TTTView, TTTSettings> = {
   id: 'tic-tac-toe',
@@ -100,6 +123,7 @@ const game: GameDef<TTTState, TTTAction, TTTView, TTTSettings> = {
   },
   engine,
   createUI,
+  renderHero,
 };
 
 export default game;

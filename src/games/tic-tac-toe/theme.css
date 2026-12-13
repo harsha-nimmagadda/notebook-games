@@ -1,0 +1,85 @@
+/* Dots and Boxes: graph paper, gel pens, sticky-note scoreboard. Everything scoped to this game. */
+html[data-game="tic-tac-toe"] {
+  --bg: #f3efe3;
+  --panel: #fffef8;
+  --panel-2: #eef3fb;
+  --border: #b7c6e2;
+  --accent: #1d4ed8;
+}
+html[data-game="tic-tac-toe"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .55), transparent 60%),
+    repeating-linear-gradient(0deg, rgba(120, 95, 55, .035) 0 2px, transparent 2px 5px),
+    #cdb78f;
+}
+html[data-game="tic-tac-toe"] .mbar {
+  background: linear-gradient(#fffef8, #f6f3e6);
+  border-bottom: 2px solid rgba(70, 120, 200, .35);
+  box-shadow: 0 3px 8px -4px rgba(60, 45, 20, .35);
+}
+html[data-game="tic-tac-toe"] .mbar-title h2 { font-family: 'Permanent Marker', var(--font); font-weight: 400; font-size: 1.35rem; letter-spacing: .01em; }
+html[data-game="tic-tac-toe"] .strip { gap: 10px; padding-top: 8px; }
+html[data-game="tic-tac-toe"] .strip .chip {
+  position: relative; border: 0; border-radius: 2px 2px 6px 3px; padding: 7px 12px 5px; min-height: 36px;
+  background: linear-gradient(#fff6a8, #fdec86); color: #3a3320;
+  box-shadow: 1px 3px 5px rgba(60, 45, 20, .3);
+  transform: rotate(-1.2deg); font-family: 'Permanent Marker', var(--font); font-size: 1rem; font-weight: 400;
+}
+html[data-game="tic-tac-toe"] .strip .chip:nth-child(even) { transform: rotate(1.4deg); }
+html[data-game="tic-tac-toe"] .strip .chip::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--ink); opacity: .85; border-radius: 2px 2px 0 0;
+}
+html[data-game="tic-tac-toe"] .strip .chip.active { transform: translateY(-3px) rotate(-2deg) scale(1.06); box-shadow: 2px 7px 9px rgba(60, 45, 20, .35); box-shadow: 2px 7px 9px rgba(60, 45, 20, .35), 0 0 0 2px var(--ink); }
+html[data-game="tic-tac-toe"] .strip .chip.won { background: linear-gradient(#bef264, #a3e635); color: #1f2e05; }
+html[data-game="tic-tac-toe"] .strip .chip .chip-score { font-size: 1.2rem; line-height: 1; color: var(--ink); }
+html[data-game="tic-tac-toe"] .btn {
+  border: 1.5px solid #5a6b8c; border-radius: 6px 9px 7px 10px; background: #fffef8; box-shadow: 0 2px 0 rgba(60, 70, 100, .35);
+}
+html[data-game="tic-tac-toe"] .btn.primary { background: #1d4ed8; color: #fff; border-color: #15389c; box-shadow: 0 2px 0 #15389c; }
+html[data-game="tic-tac-toe"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="tic-tac-toe"] .modal {
+  background:
+    linear-gradient(90deg, transparent 31px, rgba(220, 70, 70, .35) 31px 32px, transparent 32px),
+    repeating-linear-gradient(0deg, transparent 0 23px, rgba(70, 120, 200, .16) 23px 24px),
+    #fffef8;
+  border: 1px solid #b7c6e2; border-radius: 6px; box-shadow: 0 14px 40px rgba(40, 30, 10, .35);
+}
+html[data-game="tic-tac-toe"] .modal-head .modal-title { font-family: 'Permanent Marker', var(--font); font-size: 1.4rem; font-weight: 400; }
+html[data-game="tic-tac-toe"] .modal-body { padding-left: 44px; }
+html[data-game="tic-tac-toe"] .turn-banner {
+  background: linear-gradient(#fff6a8, #fdec86); border: 0; border-radius: 3px; color: #2d2a1a;
+  font-family: 'Permanent Marker', var(--font); font-weight: 400; box-shadow: 3px 6px 10px rgba(60, 45, 20, .35);
+}
+html[data-game="tic-tac-toe"] .turn-banner::before {
+  content: ''; position: absolute; left: 50%; top: -9px; width: 54px; height: 16px; margin-left: -27px;
+  background: rgba(255, 255, 255, .55); border: 1px solid rgba(0, 0, 0, .08); transform: rotate(-2deg);
+}
+html[data-game="tic-tac-toe"] .ttt-wrap .paper-box { padding: 0; }
+
+/* coach marks */
+html[data-game="tic-tac-toe"] .ttt-wrap { position: relative; }
+html[data-game="tic-tac-toe"] .ttt-coach {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%) rotate(-1deg); z-index: 5; width: min(92%, 380px);
+  padding: 12px 14px 10px; background: linear-gradient(#fff6a8, #fdec86); color: #2d2a1a; border-radius: 3px;
+  box-shadow: 3px 6px 12px rgba(60, 45, 20, .4); font-family: 'Permanent Marker', var(--font); font-size: 1.05rem; line-height: 1.25;
+}
+html[data-game="tic-tac-toe"] .ttt-coach-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 1.05rem; }
+html[data-game="tic-tac-toe"] .ttt-coach-row span { flex: 1; opacity: .7; }
+html[data-game="tic-tac-toe"] .ttt-coach-row button {
+  min-height: 40px; min-width: 64px; padding: 4px 12px; font: inherit; border: 1.5px solid #5a6b8c; border-radius: 6px 9px 7px 10px; background: #fffef8;
+}
+html[data-game="tic-tac-toe"] .ttt-coach-row button.primary { background: #1d4ed8; color: #fff; border-color: #15389c; }
+html[data-game="tic-tac-toe"] .ttt-help {
+  position: absolute; right: 14px; top: 14px; z-index: 4; width: 40px; height: 40px; border-radius: 50%;
+  border: 1.5px solid #5a6b8c; background: #fffef8; font-family: 'Permanent Marker', var(--font); font-size: 1.3rem; font-weight: 400; color: #1d4ed8; opacity: .85;
+}
+
+/* results */
+html[data-game="tic-tac-toe"] .ttt-results { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 6px 0; }
+html[data-game="tic-tac-toe"] .ttt-mini { max-width: 100%; height: auto; }
+html[data-game="tic-tac-toe"] .ttt-res-list { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="tic-tac-toe"] .ttt-res-list li { display: flex; justify-content: space-between; padding: 2px 10px; border-radius: 3px; background: linear-gradient(transparent 40%, var(--hl) 40%, var(--hl) 92%, transparent 92%); font-size: 1.15rem; }
+html[data-game="tic-tac-toe"] .ttt-res-name { color: var(--ink); font-weight: 700; }
+html[data-game="tic-tac-toe"] .ttt-res-note { margin: 0; font-family: 'Permanent Marker', var(--font); font-size: 1rem; }
+
+html[data-game="tic-tac-toe"] .ttt-hero { width: 150px; height: 150px; flex: none; filter: drop-shadow(2px 4px 4px rgba(60, 45, 20, .3)); transform: rotate(-3deg); }
