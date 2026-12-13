@@ -1,3 +1,4 @@
+import '@fontsource/caveat/700.css';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';

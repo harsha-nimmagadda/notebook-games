@@ -1,6 +1,7 @@
 /** Dots and Boxes: pen-on-paper canvas UI. */
 import { PaperCanvas, progress } from '../../paper/canvas';
-import { PENCIL, penColor, penDot, penHatch, penLine, penSoft, penText } from '../../paper/pen';
+import { HAND_FONT, penColor, penLine, penSoft } from '../../paper/pen';
+import { gelStroke, graphPaper, highlighterFill, hilite, inkDot } from '../_classics/paper';
 import type { GameUI, Seat, UICtx } from '../types';
 import { hCount, lineDots, lineCount, type DBAction, type DBSettings, type DBView } from './engine';
 
@@ -34,6 +35,13 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
     return { cell, ox, oy };
   };
 
+  /** Graph paper sheet behind the board (cached static layer). */
+  const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    const v = view;
+    const cell = v ? layout(w, h, v).cell : 40;
+    graphPaper(g, { x: 8, y: 8, w: w - 16, h: h - 16 }, cell / 4, 7);
+  };
+
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
     const v = view;
     if (!v) return;
@@ -49,17 +57,26 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
       const r = Math.floor(b / v.cols);
       const c = b % v.cols;
       const p = progress(now, boxAt.get(b) ?? 0, HATCH_MS);
-      penHatch(g, X(c), Y(r), cell, cell, { color: penColor(o), seed: b, density: Math.max(5, cell / 7), progress: p, alpha: 0.45 });
+      highlighterFill(g, { x: X(c), y: Y(r), w: cell, h: cell }, hilite(o), b, p);
       if (p > 0.6) {
         const name = ctx.players[o]?.name ?? '?';
-        penText(g, name.slice(0, 1).toUpperCase(), X(c) + cell / 2, Y(r) + cell / 2, { size: cell * 0.5, color: penColor(o), seed: b, alpha: Math.min(1, (p - 0.6) * 2.5) });
+        g.save();
+        g.globalAlpha = Math.min(1, (p - 0.6) * 2.5);
+        g.fillStyle = penColor(o);
+        g.font = `700 ${Math.round(cell * 0.55)}px Caveat, ${HAND_FONT}`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.translate(X(c) + cell / 2, Y(r) + cell / 2 + cell * 0.04);
+        g.rotate((((b * 37) % 11) - 5) * 0.012);
+        g.fillText(name.slice(0, 1).toUpperCase(), 0, 0);
+        g.restore();
       }
     }
 
     // Hover preview.
     if (canAct && viewer !== null && hover >= 0 && v.lines[hover] === -1) {
       const d = lineDots(v.cols, v.rows, hover);
-      penLine(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(viewer), width: lw, alpha: drag ? 0.6 : 0.35, seed: hover });
+      gelStroke(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(viewer), width: lw, alpha: drag ? 0.6 : 0.35, seed: hover });
     }
 
     // Drawn lines.
@@ -68,7 +85,7 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
       if (o < 0) continue;
       const d = lineDots(v.cols, v.rows, l);
       const p = progress(now, lineAt.get(l) ?? 0, DRAW_MS);
-      penLine(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(o), width: lw, seed: l, progress: p });
+      gelStroke(g, X(d.x1), Y(d.y1), X(d.x2), Y(d.y2), { color: penColor(o), width: lw, seed: l, progress: p });
     }
     // Circle the last line lightly so you can see what just happened.
     if (v.last >= 0) {
@@ -102,7 +119,7 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
 
     // Dots on top.
     const dr = Math.max(2.6, Math.min(5.5, cell * 0.075));
-    for (let y = 0; y <= v.rows; y++) for (let x = 0; x <= v.cols; x++) penDot(g, X(x), Y(y), dr, PENCIL);
+    for (let y = 0; y <= v.rows; y++) for (let x = 0; x <= v.cols; x++) inkDot(g, X(x), Y(y), dr, '#26262e', y * 31 + x);
 
     // Turn timer: a pencil bar under the board.
     if (v.turnMs > 0 && v.boxes.some((o) => o < 0)) {
@@ -114,7 +131,7 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
     }
   };
 
-  const pc = new PaperCanvas(wrap, draw);
+  const pc = new PaperCanvas(wrap, draw, drawStatic);
 
   /** Nearest free line to a point, if close enough. */
   const hit = (px: number, py: number): number => {
@@ -256,6 +273,8 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
       const now = performance.now();
       const fresh = !prev || prev.cols !== v.cols || prev.rows !== v.rows || v.moves < prev.moves;
       if (fresh) {
+        view = v;
+        pc.invalidateStatic();
         lineAt.clear();
         boxAt.clear();
       }
