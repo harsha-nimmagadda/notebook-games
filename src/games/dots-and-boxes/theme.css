@@ -74,3 +74,11 @@ html[data-game="dots-and-boxes"] .db-help {
   position: absolute; right: 14px; top: 14px; z-index: 4; width: 40px; height: 40px; border-radius: 50%;
   border: 1.5px solid #5a6b8c; background: #fffef8; font-family: 'Caveat', var(--font); font-size: 1.6rem; font-weight: 700; color: #1d4ed8; opacity: .85;
 }
+
+/* results */
+html[data-game="dots-and-boxes"] .db-results { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 6px 0; }
+html[data-game="dots-and-boxes"] .db-mini { max-width: 100%; height: auto; }
+html[data-game="dots-and-boxes"] .db-res-list { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; }
+html[data-game="dots-and-boxes"] .db-res-list li { display: flex; justify-content: space-between; padding: 2px 10px; border-radius: 3px; background: linear-gradient(transparent 40%, var(--hl) 40%, var(--hl) 92%, transparent 92%); font-size: 1.15rem; }
+html[data-game="dots-and-boxes"] .db-res-name { color: var(--ink); font-weight: 700; }
+html[data-game="dots-and-boxes"] .db-res-note { margin: 0; font-family: 'Caveat', var(--font); font-size: 1.3rem; }

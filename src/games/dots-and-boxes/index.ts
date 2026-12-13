@@ -5,6 +5,7 @@ import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
 import { DEFAULT_SETTINGS, SIZES, TURN_SECS, engine, parseSettings, type DBAction, type DBSettings, type DBState, type DBView } from './engine';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const dots = [20, 50, 80].flatMap((y) => [20, 50, 80].map((x) => `<circle cx="${x}" cy="${y}" r="4" fill="#3b3b3b" stroke="none"/>`)).join('');
@@ -89,6 +90,7 @@ const game: GameDef<DBState, DBAction, DBView, DBSettings> = {
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;
