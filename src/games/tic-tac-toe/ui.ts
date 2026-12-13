@@ -369,6 +369,72 @@ export function createUI(ctx: UICtx<TTTAction, TTTSettings>): GameUI<TTTView> {
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
 
+  // ---- coach marks (first open; reopen with the ? button) ----
+  const COACH_KEY = 'nb.ttt.coach';
+  const COACH = [
+    'Tap a square to mark it with your marker. X is blue, O is red.',
+    'Get your line first: 3 in a row on a 3x3 note, 4 in a row on bigger ones.',
+    'Each round is a fresh note. Win it and your note goes on your pile!',
+  ];
+  const coachSeen = (): boolean => {
+    try {
+      return localStorage.getItem(COACH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const coachDone = () => {
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
+  const coach = document.createElement('div');
+  coach.className = 'ttt-coach';
+  coach.hidden = true;
+  const helpBtn = document.createElement('button');
+  helpBtn.className = 'ttt-help';
+  helpBtn.type = 'button';
+  helpBtn.textContent = '?';
+  helpBtn.setAttribute('aria-label', 'How to play: show hints');
+  wrap.append(coach, helpBtn);
+  let coachStep = 0;
+  const showCoach = (i: number) => {
+    coachStep = i;
+    coach.hidden = false;
+    coach.replaceChildren();
+    const txt = document.createElement('div');
+    txt.className = 'ttt-coach-text';
+    txt.textContent = COACH[i]!;
+    const row = document.createElement('div');
+    row.className = 'ttt-coach-row';
+    const count = document.createElement('span');
+    count.textContent = `${i + 1} / ${COACH.length}`;
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.textContent = 'Skip';
+    skip.onclick = () => {
+      coach.hidden = true;
+      coachDone();
+    };
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'primary';
+    next.textContent = i + 1 < COACH.length ? 'Next' : 'Got it';
+    next.onclick = () => {
+      if (coachStep + 1 < COACH.length) showCoach(coachStep + 1);
+      else {
+        coach.hidden = true;
+        coachDone();
+      }
+    };
+    row.append(count, skip, next);
+    coach.append(txt, row);
+  };
+  helpBtn.onclick = () => showCoach(0);
+  if (!coachSeen()) showCoach(0);
+
   const syncStatic = (v: TTTView) => {
     const key = `${v.size}|${v.bestOf}|${v.round}`;
     if (key !== staticKey) {
@@ -501,6 +567,8 @@ export function createUI(ctx: UICtx<TTTAction, TTTSettings>): GameUI<TTTView> {
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerleave', onLeave);
       pc.canvas.removeEventListener('pointerdown', onDown);
+      coach.remove();
+      helpBtn.remove();
       pc.destroy();
       wrap.remove();
     },
