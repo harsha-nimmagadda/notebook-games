@@ -3,10 +3,15 @@ import { PaperCanvas, progress } from '../../paper/canvas';
 import { HAND_FONT, penColor, penLine, penSoft } from '../../paper/pen';
 import { gelStroke, graphPaper, highlighterFill, hilite, inkDot } from '../_classics/paper';
 import type { GameUI, Seat, UICtx } from '../types';
+import { sounds } from './sounds';
 import { hCount, lineDots, lineCount, type DBAction, type DBSettings, type DBView } from './engine';
 
-const DRAW_MS = 220;
-const HATCH_MS = 380;
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const DRAW_MS = REDUCED ? 0 : 240;
+const HATCH_MS = REDUCED ? 0 : 420;
+const POP_MS = 320;
+const COMBO_MS = 1000;
+const WIN_STEP_MS = 70;
 
 export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
   let view: DBView | null = null;
@@ -20,6 +25,11 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
   let turnSeenAt = performance.now();
   let lastMoves = -1;
   let timerRaf = 0;
+  /** Consecutive boxes closed by the same player in a row, and the floating "×N" tag. */
+  let streak = 0;
+  let tag: { n: number; x: number; y: number; at: number } | null = null;
+  /** Start time of the win flash (boxes light up in sequence). */
+  let winAt = 0;
 
   const wrap = document.createElement('div');
   wrap.className = 'db-wrap';
@@ -68,7 +78,25 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
         g.textBaseline = 'middle';
         g.translate(X(c) + cell / 2, Y(r) + cell / 2 + cell * 0.04);
         g.rotate((((b * 37) % 11) - 5) * 0.012);
+        const pq = REDUCED ? 1 : Math.min(1, Math.max(0, (now - ((boxAt.get(b) ?? 0) + HATCH_MS * 0.6)) / POP_MS));
+        const sc = 1 + 0.4 * Math.sin(pq * Math.PI) * (1 - pq * 0.3);
+        g.scale(sc, sc);
         g.fillText(name.slice(0, 1).toUpperCase(), 0, 0);
+        g.restore();
+      }
+    }
+
+    // Win flash: every box lights up in sequence.
+    if (winAt > 0 && !REDUCED) {
+      for (let b = 0; b < v.boxes.length; b++) {
+        const q = (now - winAt - b * WIN_STEP_MS) / 450;
+        if (q <= 0 || q >= 1) continue;
+        const r = Math.floor(b / v.cols);
+        const c = b % v.cols;
+        g.save();
+        g.globalAlpha = 0.65 * Math.sin(q * Math.PI);
+        g.fillStyle = '#fffbe0';
+        g.fillRect(X(c) + 2, Y(r) + 2, cell - 4, cell - 4);
         g.restore();
       }
     }
@@ -120,6 +148,27 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
     // Dots on top.
     const dr = Math.max(2.6, Math.min(5.5, cell * 0.075));
     for (let y = 0; y <= v.rows; y++) for (let x = 0; x <= v.cols; x++) inkDot(g, X(x), Y(y), dr, '#26262e', y * 31 + x);
+
+    // Combo tag floating up from the last closed box.
+    if (tag && now - tag.at < COMBO_MS) {
+      const q = (now - tag.at) / COMBO_MS;
+      g.save();
+      g.globalAlpha = q < 0.7 ? 1 : 1 - (q - 0.7) / 0.3;
+      g.fillStyle = '#c2410c';
+      g.strokeStyle = '#fffef8';
+      g.lineWidth = 4;
+      g.lineJoin = 'round';
+      g.font = `700 ${Math.round(Math.max(24, cell * 0.6))}px Caveat, ${HAND_FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.translate(X(0) + tag.x * cell, Y(0) + tag.y * cell - q * cell * 0.5);
+      g.rotate(-0.12);
+      const s = q < 0.15 ? 0.6 + (q / 0.15) * 0.6 : 1.2 - Math.min(0.2, (q - 0.15) * 0.5);
+      g.scale(s, s);
+      g.strokeText(`×${tag.n}`, 0, 0);
+      g.fillText(`×${tag.n}`, 0, 0);
+      g.restore();
+    }
 
     // Turn timer: a pencil bar under the board.
     if (v.turnMs > 0 && v.boxes.some((o) => o < 0)) {
@@ -281,7 +330,40 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
       // Animate lines/boxes that are new since the last view (skip animation on the first paint).
       for (let l = 0; l < v.lines.length; l++) if (v.lines[l]! >= 0 && !lineAt.has(l)) lineAt.set(l, fresh ? 0 : now);
       for (let b = 0; b < v.boxes.length; b++) if (v.boxes[b]! >= 0 && !boxAt.has(b)) boxAt.set(b, fresh ? 0 : now + DRAW_MS * 0.6);
-      if (!fresh && prev && v.moves > prev.moves) ctx.sound(v.lastBoxes.length > 0 ? 'claim' : 'pen');
+      if (fresh) {
+        streak = 0;
+        tag = null;
+        winAt = 0;
+      }
+      let extra = 0;
+      if (!fresh && prev && v.moves > prev.moves) {
+        const closed = v.lastBoxes.length;
+        if (closed > 0) {
+          streak = prev.lastBoxes.length > 0 && prev.turn === v.turn ? streak + closed : closed;
+          sounds.pen();
+          sounds.claim(streak);
+          if (v.lastBoxes.some((b) => ctx.localSeats.includes(v.boxes[b]!))) {
+            try {
+              navigator.vibrate?.(15);
+            } catch {
+              /* ignore */
+            }
+          }
+          if (streak >= 2 && !REDUCED) {
+            const lb = v.lastBoxes[v.lastBoxes.length - 1]!;
+            tag = { n: streak, x: (lb % v.cols) + 0.5, y: Math.floor(lb / v.cols) + 0.5, at: now + DRAW_MS * 0.6 };
+            extra = COMBO_MS;
+          }
+        } else {
+          streak = 0;
+          sounds.pen();
+        }
+        if (v.boxes.every((o) => o >= 0)) {
+          winAt = now + HATCH_MS + 150;
+          extra = Math.max(extra, HATCH_MS + 150 + v.boxes.length * WIN_STEP_MS + 500);
+          setTimeout(() => sounds.win(), HATCH_MS + 150);
+        }
+      }
       if (v.moves !== lastMoves) {
         lastMoves = v.moves;
         turnSeenAt = now;
@@ -293,7 +375,7 @@ export function createUI(ctx: UICtx<DBAction, DBSettings>): GameUI<DBView> {
         hover = -1;
         drag = null;
       }
-      pc.animate(DRAW_MS + HATCH_MS + 120);
+      pc.animate(DRAW_MS + HATCH_MS + POP_MS + 120 + extra);
       if (v.turnMs > 0 && !timerRaf) timerRaf = requestAnimationFrame(timerLoop);
     },
     destroy() {
