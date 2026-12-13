@@ -56,3 +56,21 @@ html[data-game="dots-and-boxes"] .turn-banner::before {
 }
 html[data-game="dots-and-boxes"] .db-hero { width: 150px; height: 150px; flex: none; filter: drop-shadow(2px 4px 4px rgba(60, 45, 20, .3)); transform: rotate(-3deg); }
 html[data-game="dots-and-boxes"] .db-wrap .paper-box { padding: 0; }
+
+/* coach marks */
+html[data-game="dots-and-boxes"] .db-wrap { position: relative; }
+html[data-game="dots-and-boxes"] .db-coach {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%) rotate(-1deg); z-index: 5; width: min(92%, 380px);
+  padding: 12px 14px 10px; background: linear-gradient(#fff6a8, #fdec86); color: #2d2a1a; border-radius: 3px;
+  box-shadow: 3px 6px 12px rgba(60, 45, 20, .4); font-family: 'Caveat', var(--font); font-size: 1.35rem; line-height: 1.15;
+}
+html[data-game="dots-and-boxes"] .db-coach-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 1.05rem; }
+html[data-game="dots-and-boxes"] .db-coach-row span { flex: 1; opacity: .7; }
+html[data-game="dots-and-boxes"] .db-coach-row button {
+  min-height: 40px; min-width: 64px; padding: 4px 12px; font: inherit; border: 1.5px solid #5a6b8c; border-radius: 6px 9px 7px 10px; background: #fffef8;
+}
+html[data-game="dots-and-boxes"] .db-coach-row button.primary { background: #1d4ed8; color: #fff; border-color: #15389c; }
+html[data-game="dots-and-boxes"] .db-help {
+  position: absolute; right: 14px; top: 14px; z-index: 4; width: 40px; height: 40px; border-radius: 50%;
+  border: 1.5px solid #5a6b8c; background: #fffef8; font-family: 'Caveat', var(--font); font-size: 1.6rem; font-weight: 700; color: #1d4ed8; opacity: .85;
+}

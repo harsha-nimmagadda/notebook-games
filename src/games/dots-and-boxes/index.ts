@@ -53,6 +53,7 @@ const game: GameDef<DBState, DBAction, DBView, DBSettings> = {
     'Draw the fourth side of a box and it is yours: your letter goes in it and you move again.',
     'Watch out: drawing the third side of a box hands it to the next player.',
     'When every box is closed, whoever owns the most boxes wins.',
+    'Hints: tap the ? in the corner of the board to see the three quick tips again.',
     'Tip: near the end, leaving the last two boxes of a long chain to your opponent can win you the next chain.',
   ],
   minPlayers: 2,
