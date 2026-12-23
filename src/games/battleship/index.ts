@@ -15,6 +15,7 @@ import {
   type BSState,
   type BSView,
 } from './engine';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 // Pen-drawn Battleship icon for home card (viewBox 0 0 100 100)
@@ -118,6 +119,7 @@ const game: GameDef<BSState, BSAction, BSView, BSSettings> = {
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;
