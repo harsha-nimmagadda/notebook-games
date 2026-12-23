@@ -1,6 +1,16 @@
-/** SOS: pen-on-paper canvas UI. */
+/** SOS: puzzle-magazine newsprint and rubber-stamp canvas UI. */
 import { PaperCanvas, progress } from '../../paper/canvas';
-import { PENCIL, PENCIL_LIGHT, penColor, penLine, penSoft, penText } from '../../paper/pen';
+import { PENCIL, penColor, penLine, penSoft } from '../../paper/pen';
+import { hilite } from '../_classics/paper';
+import {
+  STAMP_FONT,
+  StampSpriteCache,
+  deskBackground,
+  drawCachedStamp,
+  newsprintPage,
+  puzzleGrid,
+  sosStripe,
+} from '../_classics/stamp';
 import type { GameUI, Seat, UICtx } from '../types';
 import { cellIndex, type SOSAction, type SOSLetter, type SOSSettings, type SOSView } from './engine';
 
@@ -88,16 +98,69 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
 
   /** Board geometry for the current canvas size. */
   const layout = (w: number, h: number, v: SOSView) => {
-    const pad = Math.max(14, Math.min(w, h) * 0.04);
-    const timerH = v.turnMs > 0 ? 22 : 8;
-    const availW = w - pad * 2;
-    const availH = h - pad * 2 - timerH;
-    const cell = Math.max(18, Math.min(availW / v.size, availH / v.size));
+    const outerX = w <= 420 ? 6 : Math.max(12, w * 0.035);
+    const outerY = h <= 420 ? 6 : Math.max(10, h * 0.03);
+    const pagePad = w <= 420 ? 8 : Math.max(10, Math.min(18, Math.min(w, h) * 0.028));
+    const headH = h < 340 ? 18 : Math.max(22, Math.min(30, h * 0.055));
+    const timerH = v.turnMs > 0 ? 16 : 2;
+    const availW = Math.max(40, w - outerX * 2 - pagePad * 2);
+    const availH = Math.max(40, h - outerY * 2 - pagePad * 2 - headH - timerH);
+    const cell = Math.max(16, Math.min(availW / v.size, availH / v.size));
     const boardW = cell * v.size;
     const boardH = cell * v.size;
-    const ox = (w - boardW) / 2;
-    const oy = (availH - boardH) / 2 + pad;
-    return { cell, ox, oy, boardW, boardH };
+    const pageW = boardW + pagePad * 2;
+    const pageH = boardH + pagePad * 2 + headH + timerH;
+    const pageX = (w - pageW) / 2;
+    const pageY = (h - pageH) / 2;
+    const ox = pageX + pagePad;
+    const oy = pageY + pagePad + headH;
+    return { cell, ox, oy, boardW, boardH, page: { x: pageX, y: pageY, w: pageW, h: pageH }, pagePad, headH };
+  };
+
+  const stampCache = new StampSpriteCache();
+  let staticKey = '';
+
+  const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    deskBackground(g, w, h, 77);
+    const v = view;
+    if (!v) return;
+    const { cell, ox, oy, boardW, page, pagePad, headH } = layout(w, h, v);
+    newsprintPage(g, page, 14);
+
+    // Printed puzzle-magazine masthead above the grid
+    const headY = page.y + pagePad * 0.55;
+    const titleSize = Math.max(11, Math.min(18, Math.round(headH * 0.62)));
+    const metaSize = Math.max(9, Math.min(12, Math.round(headH * 0.38)));
+    g.save();
+    g.fillStyle = '#222226';
+    g.textBaseline = 'middle';
+    const textY = headY + headH * 0.38;
+    g.font = `900 ${titleSize}px ${STAMP_FONT}`;
+    g.textAlign = 'left';
+    g.fillText('SOS', ox, textY);
+    const sosW = g.measureText('SOS').width;
+    g.font = `700 ${metaSize}px ${STAMP_FONT}`;
+    g.fillStyle = 'rgba(34, 34, 38, 0.72)';
+    g.fillText('· PUZZLE PAGE', ox + sosW + 7, textY + 0.5);
+    g.textAlign = 'right';
+    g.fillText(`Nº 04 · ${v.size}×${v.size}`, ox + boardW, textY + 0.5);
+
+    // Crisp double-hairline rule under heading
+    const ruleY = oy - Math.max(5, headH * 0.22);
+    g.strokeStyle = '#222226';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.moveTo(ox, ruleY);
+    g.lineTo(ox + boardW, ruleY);
+    g.stroke();
+    g.lineWidth = 0.7;
+    g.beginPath();
+    g.moveTo(ox, ruleY + 2.5);
+    g.lineTo(ox + boardW, ruleY + 2.5);
+    g.stroke();
+    g.restore();
+
+    puzzleGrid(g, ox, oy, v.size, v.size, cell);
   };
 
   const getLineKey = (r1: number, c1: number, r3: number, c3: number) => `${r1},${c1}-${r3},${c3}`;
@@ -106,26 +169,6 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
     const v = view;
     if (!v) return;
     const { cell, ox, oy, boardW, boardH } = layout(w, h, v);
-
-    // Grid lines (ruled notebook pencil style)
-    for (let r = 0; r <= v.size; r++) {
-      const y = oy + r * cell;
-      penLine(g, ox, y, ox + boardW, y, {
-        color: PENCIL_LIGHT,
-        width: r === 0 || r === v.size ? 2 : 1.2,
-        wobble: 0.6,
-        seed: r * 7,
-      });
-    }
-    for (let c = 0; c <= v.size; c++) {
-      const x = ox + c * cell;
-      penLine(g, x, oy, x, oy + boardH, {
-        color: PENCIL_LIGHT,
-        width: c === 0 || c === v.size ? 2 : 1.2,
-        wobble: 0.6,
-        seed: c * 7 + 100,
-      });
-    }
 
     // Hover highlight & letter preview
     if (canAct && viewer !== null && hoverR >= 0 && hoverC >= 0) {
@@ -138,16 +181,41 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
         g.fillRect(hx + 2, hy + 2, cell - 4, cell - 4);
         g.restore();
 
-        penText(g, selectedLetter, hx + cell / 2, hy + cell / 2, {
-          size: cell * 0.58,
+        drawCachedStamp(g, stampCache, {
+          letter: selectedLetter,
           color: penColor(viewer),
-          alpha: 0.4,
-          seed: idx,
+          cx: hx + cell / 2,
+          cy: hy + cell / 2,
+          cell,
+          seed: idx + 42,
+          alpha: 0.36,
         });
       }
     }
 
-    // Placed letters
+    // Scored SOS highlighter stripes + thin scorer ink lines (drawn under letters so crossing stripes stay legible)
+    for (let i = 0; i < v.lines.length; i++) {
+      const line = v.lines[i]!;
+      const key = getLineKey(line.r1, line.c1, line.r3, line.c3);
+      const start = lineAt.get(key) ?? 0;
+      const p = progress(now, start, LINE_MS);
+
+      const x1 = ox + (line.c1 + 0.5) * cell;
+      const y1 = oy + (line.r1 + 0.5) * cell;
+      const x3 = ox + (line.c3 + 0.5) * cell;
+      const y3 = oy + (line.r3 + 0.5) * cell;
+
+      sosStripe(g, x1, y1, x3, y3, {
+        hiliteColor: hilite(line.seat),
+        inkColor: penColor(line.seat),
+        width: cell * 0.58,
+        lineWidth: Math.max(1.4, cell * 0.055),
+        progress: p,
+        seed: i * 13 + 55,
+      });
+    }
+
+    // Rubber-stamped letters (always on top so overlapping stripes never hide letters)
     for (let r = 0; r < v.size; r++) {
       for (let c = 0; c < v.size; c++) {
         const idx = cellIndex(v.size, r, c);
@@ -161,62 +229,35 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
         const cx = ox + (c + 0.5) * cell;
         const cy = oy + (r + 0.5) * cell;
 
-        penText(g, letter, cx, cy, {
-          size: cell * 0.58,
+        drawCachedStamp(g, stampCache, {
+          letter,
           color,
-          alpha: Math.min(1, p * 1.5),
+          cx,
+          cy,
+          cell,
           seed: idx + 42,
+          alpha: Math.min(1, p * 1.5),
         });
       }
-    }
-
-    // Scored SOS strike-through lines
-    for (let i = 0; i < v.lines.length; i++) {
-      const line = v.lines[i]!;
-      const key = getLineKey(line.r1, line.c1, line.r3, line.c3);
-      const start = lineAt.get(key) ?? 0;
-      const p = progress(now, start, LINE_MS);
-
-      const x1 = ox + (line.c1 + 0.5) * cell;
-      const y1 = oy + (line.r1 + 0.5) * cell;
-      const x3 = ox + (line.c3 + 0.5) * cell;
-      const y3 = oy + (line.r3 + 0.5) * cell;
-
-      const dx = x3 - x1;
-      const dy = y3 - y1;
-      const len = Math.hypot(dx, dy) || 1;
-      const overshoot = cell * 0.32;
-      const sx = x1 - (dx / len) * overshoot;
-      const sy = y1 - (dy / len) * overshoot;
-      const ex = x3 + (dx / len) * overshoot;
-      const ey = y3 + (dy / len) * overshoot;
-
-      const lw = Math.max(3, cell * 0.08);
-      penLine(g, sx, sy, ex, ey, {
-        color: penColor(line.seat),
-        width: lw,
-        progress: p,
-        seed: i * 13 + 55,
-      });
     }
 
     // Turn timer bar under the board
     if (v.turnMs > 0 && v.grid.some((c) => c === '')) {
       const left = Math.max(0, 1 - (performance.now() - turnSeenAt) / v.turnMs);
-      const by = oy + boardH + 16;
-      penLine(g, ox, by, ox + boardW, by, { color: 'rgba(59,59,59,.18)', width: 4, wobble: 0 });
+      const by = oy + boardH + 10;
+      penLine(g, ox, by, ox + boardW, by, { color: 'rgba(34,34,38,.18)', width: 4, wobble: 0 });
       if (left > 0) {
         penLine(g, ox, by, ox + boardW * left, by, {
           color: penColor(v.turn),
           width: 4,
           wobble: 0,
-          alpha: left < 0.25 ? 0.9 : 0.65,
+          alpha: left < 0.25 ? 0.9 : 0.72,
         });
       }
     }
   };
 
-  const pc = new PaperCanvas(wrap, draw);
+  const pc = new PaperCanvas(wrap, draw, drawStatic);
 
   const hitCell = (px: number, py: number): { r: number; c: number } | null => {
     const v = view;
@@ -330,6 +371,11 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
         hoverR = -1;
         hoverC = -1;
       }
+      const nextStaticKey = `${v.size}|${v.turnMs > 0 ? 1 : 0}`;
+      if (nextStaticKey !== staticKey) {
+        staticKey = nextStaticKey;
+        pc.invalidateStatic();
+      }
       updateButtons();
       pc.animate(LETTER_MS + LINE_MS + 100);
 
@@ -343,6 +389,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       pc.canvas.removeEventListener('pointerleave', onLeave);
       pc.canvas.removeEventListener('pointerdown', onDown);
       window.removeEventListener('keydown', onKeyDown);
+      stampCache.clear();
       pc.destroy();
       wrap.remove();
     },

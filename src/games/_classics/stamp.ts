@@ -1,0 +1,321 @@
+/**
+ * Notebook Classics kit, stamp edition: newsprint puzzle pages, crisp printed grids,
+ * cached rubber-stamp letter sprites with uneven ink texture, and SOS highlighter stripes.
+ * Everything is deterministic (seeded) so redraws never shimmer.
+ */
+import { highlighterSwipe } from './marker';
+import { rng, type Rect } from './paper';
+
+export const STAMP_FONT =
+  '"American Typewriter", "Rockwell", "Courier New", "Liberation Mono", ui-monospace, monospace';
+
+/** Warm desk surface behind a puzzle-magazine page. */
+export function deskBackground(g: CanvasRenderingContext2D, w: number, h: number, seed = 77): void {
+  const bg = g.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#d7c6a5');
+  bg.addColorStop(1, '#c5b08a');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+
+  const rnd = rng(seed);
+  g.save();
+  g.lineWidth = 1;
+  for (let i = 0; i < 34; i++) {
+    g.strokeStyle = rnd() < 0.5 ? 'rgba(105, 80, 42, .065)' : 'rgba(255, 255, 255, .075)';
+    const y = rnd() * h;
+    g.beginPath();
+    g.moveTo(0, y);
+    g.bezierCurveTo(w * 0.3, y + rnd() * 8 - 4, w * 0.7, y + rnd() * 8 - 4, w, y + rnd() * 6 - 3);
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** Off-white newsprint sheet with desk shadow, warm tint and deterministic paper grain. */
+export function newsprintPage(g: CanvasRenderingContext2D, r: Rect, seed = 11): void {
+  g.save();
+  g.shadowColor = 'rgba(42, 32, 16, 0.32)';
+  g.shadowBlur = 18;
+  g.shadowOffsetX = 1;
+  g.shadowOffsetY = 6;
+  g.fillStyle = '#f6f1e3';
+  g.fillRect(r.x, r.y, r.w, r.h);
+  g.restore();
+
+  g.save();
+  g.beginPath();
+  g.rect(r.x, r.y, r.w, r.h);
+  g.clip();
+
+  const grad = g.createLinearGradient(r.x, r.y, r.x + r.w, r.y + r.h);
+  grad.addColorStop(0, 'rgba(255, 253, 246, 0.45)');
+  grad.addColorStop(1, 'rgba(210, 196, 166, 0.22)');
+  g.fillStyle = grad;
+  g.fillRect(r.x, r.y, r.w, r.h);
+
+  // Subtle newsprint grain and fibers
+  const rnd = rng(seed * 97 + 3);
+  const specks = Math.min(1100, Math.round((r.w * r.h) / 520));
+  for (let i = 0; i < specks; i++) {
+    g.fillStyle = rnd() < 0.62 ? 'rgba(90, 76, 52, 0.055)' : 'rgba(255, 255, 255, 0.32)';
+    const sz = 0.8 + rnd() * 1.1;
+    g.fillRect(r.x + rnd() * r.w, r.y + rnd() * r.h, sz, sz);
+  }
+  const fibers = Math.min(36, Math.round((r.w + r.h) / 36));
+  g.lineWidth = 0.7;
+  for (let i = 0; i < fibers; i++) {
+    const fx = r.x + rnd() * r.w;
+    const fy = r.y + rnd() * r.h;
+    const ang = rnd() * Math.PI * 2;
+    const len = 3 + rnd() * 5;
+    g.strokeStyle = 'rgba(110, 92, 62, 0.075)';
+    g.beginPath();
+    g.moveTo(fx, fy);
+    g.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+    g.stroke();
+  }
+  g.restore();
+
+  g.save();
+  g.strokeStyle = 'rgba(92, 78, 52, 0.32)';
+  g.lineWidth = 1;
+  g.strokeRect(r.x + 0.5, r.y + 0.5, r.w - 1, r.h - 1);
+  g.restore();
+}
+
+/** Crisp printed black puzzle grid with a thicker outer frame. */
+export function puzzleGrid(
+  g: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  cols: number,
+  rows: number,
+  cell: number,
+  opts: { lineColor?: string; frameColor?: string; lineWidth?: number; frameWidth?: number } = {},
+): void {
+  const bw = cols * cell;
+  const bh = rows * cell;
+  const lineW = opts.lineWidth ?? 1;
+  const frameW = opts.frameWidth ?? Math.max(2.2, Math.min(3.5, cell * 0.065));
+
+  g.save();
+  // Slightly brighter paper well inside the printed puzzle grid
+  g.fillStyle = '#fffdf7';
+  g.fillRect(ox, oy, bw, bh);
+
+  g.strokeStyle = opts.lineColor ?? 'rgba(34, 34, 38, 0.72)';
+  g.lineWidth = lineW;
+  g.beginPath();
+  for (let r = 1; r < rows; r++) {
+    const y = Math.round(oy + r * cell) + 0.5;
+    g.moveTo(ox, y);
+    g.lineTo(ox + bw, y);
+  }
+  for (let c = 1; c < cols; c++) {
+    const x = Math.round(ox + c * cell) + 0.5;
+    g.moveTo(x, oy);
+    g.lineTo(x, oy + bh);
+  }
+  g.stroke();
+
+  g.strokeStyle = opts.frameColor ?? '#222226';
+  g.lineWidth = frameW;
+  g.strokeRect(ox, oy, bw, bh);
+  g.restore();
+}
+
+export interface StampSpriteOpts {
+  letter: string;
+  color: string;
+  cellPx: number;
+  variant: number;
+  dpr?: number;
+  /** Optional hook to draw a stamp border shape inside the sprite before ink mottling. */
+  drawBorder?: (g: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) => void;
+}
+
+/**
+ * Offscreen sprite cache for rubber-stamped letters so per-frame rendering is a single drawImage
+ * with zero per-frame noise work.
+ */
+export class StampSpriteCache {
+  private sprites = new Map<string, HTMLCanvasElement>();
+  private lastBucket = '';
+
+  clear(): void {
+    this.sprites.clear();
+  }
+
+  get(opts: StampSpriteOpts): HTMLCanvasElement {
+    const dpr = Math.min(2, Math.max(1, opts.dpr ?? (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1)));
+    const px = Math.max(16, Math.round(opts.cellPx));
+    const bucket = `${px}|${dpr}`;
+    if (bucket !== this.lastBucket) {
+      this.sprites.clear();
+      this.lastBucket = bucket;
+    }
+    const key = `${opts.letter}|${opts.color}|${opts.variant}`;
+    const hit = this.sprites.get(key);
+    if (hit) return hit;
+
+    const sprite = renderStampSprite({ ...opts, cellPx: px, dpr });
+    this.sprites.set(key, sprite);
+    return sprite;
+  }
+}
+
+function renderStampSprite(opts: Required<Omit<StampSpriteOpts, 'drawBorder'>> & Pick<StampSpriteOpts, 'drawBorder'>): HTMLCanvasElement {
+  const side = Math.ceil(opts.cellPx * 1.12);
+  const cv = document.createElement('canvas');
+  cv.width = Math.max(1, Math.round(side * opts.dpr));
+  cv.height = Math.max(1, Math.round(side * opts.dpr));
+  const g = cv.getContext('2d');
+  if (!g) return cv;
+
+  g.setTransform(opts.dpr, 0, 0, opts.dpr, 0, 0);
+  const cx = side / 2;
+  const cy = side / 2;
+  const fontSize = Math.max(11, Math.round(opts.cellPx * 0.56));
+  const rnd = rng(opts.variant * 4099 + opts.letter.charCodeAt(0) * 131);
+
+  // Subtle ink bleed / double-edge impression
+  g.save();
+  g.fillStyle = opts.color;
+  g.font = `900 ${fontSize}px ${STAMP_FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.globalAlpha = 0.24;
+  g.fillText(opts.letter, cx + 0.65, cy + fontSize * 0.04 + 0.55);
+
+  // Main bold slab/typewriter stamp
+  g.globalAlpha = 0.94;
+  g.fillText(opts.letter, cx, cy + fontSize * 0.04);
+  g.restore();
+
+  if (opts.drawBorder) {
+    opts.drawBorder(g, cx, cy, opts.cellPx * 0.41, opts.color);
+  }
+
+  // Deterministic uneven rubber-stamp ink texture (baked once into the sprite)
+  g.save();
+  g.globalCompositeOperation = 'destination-out';
+  const r = opts.cellPx * 0.44;
+  const holes = Math.max(24, Math.round(opts.cellPx * 1.4));
+  for (let i = 0; i < holes; i++) {
+    const px = cx + (rnd() - 0.5) * 2 * r;
+    const py = cy + (rnd() - 0.5) * 2 * r;
+    const w = 0.7 + rnd() * Math.max(1.1, opts.cellPx * 0.042);
+    const h = 0.7 + rnd() * Math.max(1.1, opts.cellPx * 0.042);
+    g.globalAlpha = 0.16 + rnd() * 0.36;
+    g.fillRect(px, py, w, h);
+  }
+  // Slightly lighter dry-ink blotch
+  for (let i = 0; i < 3; i++) {
+    const bx = cx + (rnd() - 0.5) * r * 1.1;
+    const by = cy + (rnd() - 0.5) * r * 1.1;
+    const br = opts.cellPx * (0.09 + rnd() * 0.08);
+    g.globalAlpha = 0.18;
+    g.beginPath();
+    g.arc(bx, by, br, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+
+  return cv;
+}
+
+export interface DrawStampOpts {
+  letter: string;
+  color: string;
+  cx: number;
+  cy: number;
+  cell: number;
+  seed: number;
+  scale?: number;
+  alpha?: number;
+  drawBorder?: (g: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) => void;
+}
+
+/** Draws a cached rubber-stamped letter with deterministic per-cell rotation and offset. */
+export function drawCachedStamp(g: CanvasRenderingContext2D, cache: StampSpriteCache, o: DrawStampOpts): void {
+  const variant = ((o.seed % 10) + 10) % 10;
+  const sprite = cache.get({
+    letter: o.letter,
+    color: o.color,
+    cellPx: o.cell,
+    variant,
+    drawBorder: o.drawBorder,
+  });
+  const rnd = rng(o.seed * 733 + 19);
+  const rot = (rnd() - 0.5) * 0.15;
+  const offX = (rnd() - 0.5) * Math.min(2.2, o.cell * 0.05);
+  const offY = (rnd() - 0.5) * Math.min(2.2, o.cell * 0.05);
+  const drawSide = o.cell * 1.12;
+  const sc = o.scale ?? 1;
+
+  g.save();
+  if (o.alpha !== undefined) g.globalAlpha = o.alpha;
+  g.translate(o.cx + offX, o.cy + offY);
+  g.rotate(rot);
+  if (sc !== 1) g.scale(sc, sc);
+  g.drawImage(sprite, -drawSide / 2, -drawSide / 2, drawSide, drawSide);
+  g.restore();
+}
+
+export interface SosStripeOpts {
+  hiliteColor: string;
+  inkColor: string;
+  width: number;
+  lineWidth?: number;
+  progress?: number;
+  seed?: number;
+  alpha?: number;
+}
+
+/**
+ * Translucent highlighter stripe + thin scorer's ink line for a completed SOS.
+ * Drawn underneath the stamped letters so overlapping stripes stay readable and letters stay legible.
+ */
+export function sosStripe(
+  g: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  o: SosStripeOpts,
+): void {
+  const p = o.progress ?? 1;
+  if (p <= 0) return;
+
+  // Translucent highlighter band (moderate alpha so multiple crossings stay bright & readable)
+  highlighterSwipe(g, x1, y1, x2, y2, {
+    color: o.hiliteColor,
+    width: o.width,
+    progress: p,
+    alpha: o.alpha ?? 0.34,
+    seed: o.seed,
+  });
+
+  // Thin crisp scorer's ink line along the SOS
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len;
+  const uy = dy / len;
+  const over = o.width * 0.3;
+  const sx = x1 - ux * over;
+  const sy = y1 - uy * over;
+  const ex = sx + (x2 + ux * over - sx) * Math.min(1, p);
+  const ey = sy + (y2 + uy * over - sy) * Math.min(1, p);
+
+  g.save();
+  g.strokeStyle = o.inkColor;
+  g.globalAlpha = 0.72;
+  g.lineWidth = o.lineWidth ?? Math.max(1.4, o.width * 0.1);
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(sx, sy);
+  g.lineTo(ex, ey);
+  g.stroke();
+  g.restore();
+}
