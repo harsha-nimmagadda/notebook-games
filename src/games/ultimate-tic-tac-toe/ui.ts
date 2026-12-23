@@ -3,11 +3,12 @@
  * sweeping hatching on won boards, grey scribbles on draws, and red-pencil dashed targets.
  */
 import { PaperCanvas, progress } from '../../paper/canvas';
-import { penColor, penSoft } from '../../paper/pen';
+import { HAND_FONT, penColor, penSoft } from '../../paper/pen';
 import { graphPaper, rng } from '../_classics/paper';
 import {
   GRAPHITE,
   RED_PENCIL,
+  pencilArrow,
   pencilCircle,
   pencilCross,
   pencilDashedRect,
@@ -18,7 +19,7 @@ import {
   type PencilOpts,
 } from '../_classics/pencil';
 import type { GameUI, Seat, UICtx } from '../types';
-import type { UTTTAction, UTTTSettings, UTTTView } from './engine';
+import { check3x3Win, isBoardFull, type UTTTAction, type UTTTSettings, type UTTTView } from './engine';
 
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DRAW_MS = REDUCED ? 0 : 220;
@@ -39,11 +40,34 @@ function drawPencilMark(
   else pencilCircle(g, cx, cy, r, { ...o, color });
 }
 
+function computeDestination(
+  v: UTTTView,
+  seat: Seat,
+  board: number,
+  cell: number,
+): { destBoard: number; endsGame: boolean } {
+  const small = v.cells.slice(board * 9, board * 9 + 9);
+  small[cell] = seat;
+  const smallWin = check3x3Win(small);
+  const boardAfter = smallWin ? seat : isBoardFull(small, 0) ? 2 : -1;
+  let endsGame = false;
+  if (boardAfter !== -1) {
+    const boardsAfter = v.boards.slice();
+    boardsAfter[board] = boardAfter;
+    if (check3x3Win(boardsAfter) || boardsAfter.every((b) => b !== -1)) {
+      endsGame = true;
+    }
+  }
+  const destStatus = cell === board && boardAfter !== -1 ? boardAfter : v.boards[cell]!;
+  return { destBoard: destStatus === -1 ? cell : -1, endsGame };
+}
+
 export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView> {
   let view: UTTTView | null = null;
   let viewer: Seat | null = null;
   let canAct = false;
   let hover: { board: number; cell: number } | null = null;
+  let touchPress: { id: number; start: { board: number; cell: number }; active: boolean } | null = null;
 
   const cellAt = new Map<number, number>();
   const boardAt = new Map<number, number>();
@@ -300,7 +324,120 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
       }
     }
 
-    // 8. Overall game winning line
+    // 8. Destination hint: red-pencil arrow to target board, or "anywhere!" note
+    if (canAct && viewer !== null && hover !== null && !isOver) {
+      const { board, cell } = hover;
+      const { destBoard, endsGame } = computeDestination(v, viewer, board, cell);
+      if (!endsGame) {
+        const br = Math.floor(board / 3);
+        const bc = board % 3;
+        const cr = Math.floor(cell / 3);
+        const cc = cell % 3;
+        const cx = ox + bc * boardSize + (cc + 0.5) * cellSize;
+        const cy = oy + br * boardSize + (cr + 0.5) * cellSize;
+        const arrowW = Math.max(2.0, totalSize * 0.006);
+
+        if (destBoard >= 0) {
+          const dbr = Math.floor(destBoard / 3);
+          const dbc = destBoard % 3;
+          const dPad = Math.max(3, boardSize * 0.036);
+          const dr = {
+            x: ox + dbc * boardSize + dPad,
+            y: oy + dbr * boardSize + dPad,
+            w: boardSize - dPad * 2,
+            h: boardSize - dPad * 2,
+          };
+          g.save();
+          g.fillStyle = 'rgba(224, 36, 94, 0.075)';
+          g.fillRect(dr.x, dr.y, dr.w, dr.h);
+          g.restore();
+          pencilDashedRect(g, dr, {
+            color: RED_PENCIL,
+            width: 2.5,
+            dash: [7, 4],
+            alpha: 0.95,
+            seed: destBoard * 29 + 411,
+          });
+
+          const tx = ox + (dbc + 0.5) * boardSize;
+          const ty = oy + (dbr + 0.5) * boardSize;
+          if (destBoard !== board) {
+            const dx = tx - cx;
+            const dy = ty - cy;
+            const len = Math.hypot(dx, dy) || 1;
+            const ux = dx / len;
+            const uy = dy / len;
+            const startOff = cellSize * 0.28;
+            const endOff = Math.min(len * 0.35, boardSize * 0.26);
+            pencilArrow(g, cx + ux * startOff, cy + uy * startOff, tx - ux * endOff, ty - uy * endOff, {
+              color: RED_PENCIL,
+              width: arrowW,
+              alpha: 0.92,
+              seed: board * 9 + cell + 50,
+              curve: Math.min(26, len * 0.14) * (bc <= dbc ? -1 : 1),
+            });
+          } else {
+            // Self-sending move: arc from the cell back to the top/corner of the same board.
+            const sx = cx;
+            const sy = cy - cellSize * 0.25;
+            const ex = Math.min(dr.x + dr.w * 0.8, cx + boardSize * 0.26);
+            const ey = dr.y + 4;
+            pencilArrow(g, sx, sy, ex, ey, {
+              color: RED_PENCIL,
+              width: arrowW,
+              alpha: 0.92,
+              seed: board * 9 + cell + 50,
+              curve: -Math.max(16, boardSize * 0.24),
+            });
+          }
+        } else {
+          // Target board is already finished -> player can send opponent anywhere.
+          const fontSize = Math.round(Math.max(14, Math.min(20, cellSize * 0.55)));
+          const placeAbove = cy - cellSize * 1.25 > 18;
+          const ny = placeAbove ? cy - cellSize * 1.05 : cy + cellSize * 1.05;
+          const nx = Math.max(58, Math.min(w - 58, cx));
+
+          pencilArrow(
+            g,
+            cx,
+            cy + (placeAbove ? -cellSize * 0.28 : cellSize * 0.28),
+            nx,
+            ny + (placeAbove ? fontSize * 0.55 : -fontSize * 0.55),
+            {
+              color: RED_PENCIL,
+              width: arrowW * 0.9,
+              alpha: 0.88,
+              headSize: Math.max(6, arrowW * 3),
+              curve: 8,
+              seed: board * 9 + cell + 90,
+            },
+          );
+
+          g.save();
+          g.font = `700 ${fontSize}px Caveat, ${HAND_FONT}`;
+          const label = 'anywhere!';
+          const tw = g.measureText(label).width;
+          const pw = tw + 14;
+          const ph = fontSize + 8;
+          g.translate(nx, ny);
+          g.rotate(-0.05);
+          g.fillStyle = 'rgba(251, 248, 238, 0.94)';
+          g.strokeStyle = 'rgba(224, 36, 94, 0.55)';
+          g.lineWidth = 1.4;
+          g.beginPath();
+          g.roundRect(-pw / 2, -ph / 2, pw, ph, 6);
+          g.fill();
+          g.stroke();
+          g.fillStyle = RED_PENCIL;
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(label, 0, 1);
+          g.restore();
+        }
+      }
+    }
+
+    // 9. Overall game winning line
     if (v.winningBoards && v.winningBoards.length === 3 && (v.winner === 0 || v.winner === 1)) {
       const b1 = v.winningBoards[0]!;
       const b3 = v.winningBoards[2]!;
@@ -353,16 +490,25 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
     return { board, cell };
   };
 
+  const sameCell = (a: { board: number; cell: number } | null, b: { board: number; cell: number } | null): boolean =>
+    (a === null && b === null) || (a !== null && b !== null && a.board === b.board && a.cell === b.cell);
+
   const onMove = (e: PointerEvent) => {
+    if (touchPress && e.pointerId === touchPress.id) {
+      const p = pc.point(e);
+      const cur = canAct && view && view.winner === -1 ? hitCell(p.x, p.y) : null;
+      const active = cur !== null && sameCell(cur, touchPress.start);
+      if (active !== touchPress.active) {
+        touchPress.active = active;
+        hover = active ? touchPress.start : null;
+        pc.redraw();
+      }
+      return;
+    }
     if (e.pointerType !== 'mouse') return;
     const p = pc.point(e);
     const hCell = canAct && view && view.winner === -1 ? hitCell(p.x, p.y) : null;
-    const changed =
-      (hCell === null && hover !== null) ||
-      (hCell !== null && hover === null) ||
-      (hCell !== null && hover !== null && (hCell.board !== hover.board || hCell.cell !== hover.cell));
-
-    if (changed) {
+    if (!sameCell(hCell, hover)) {
       hover = hCell;
       pc.canvas.style.cursor = hCell !== null ? 'pointer' : 'default';
       pc.redraw();
@@ -370,23 +516,58 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
   };
 
   const onLeave = () => {
+    if (touchPress) return;
     hover = null;
     pc.redraw();
   };
 
   const onDown = (e: PointerEvent) => {
     if (!canAct || !view || view.winner !== -1) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     const p = pc.point(e);
     const target = hitCell(p.x, p.y);
     if (!target) return;
 
+    if (e.pointerType === 'mouse') {
+      hover = null;
+      ctx.act(target);
+      return;
+    }
+
+    // Touch / pen: preview hint while finger is down, place only on release inside the same cell.
+    touchPress = { id: e.pointerId, start: target, active: true };
+    hover = target;
+    try {
+      pc.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    pc.redraw();
+  };
+
+  const onUp = (e: PointerEvent) => {
+    if (!touchPress || e.pointerId !== touchPress.id) return;
+    const p = pc.point(e);
+    const cur = hitCell(p.x, p.y);
+    const placed = canAct && view && view.winner === -1 && touchPress.active && sameCell(cur, touchPress.start) ? touchPress.start : null;
+    touchPress = null;
     hover = null;
-    ctx.act(target);
+    pc.redraw();
+    if (placed) ctx.act(placed);
+  };
+
+  const onCancel = (e: PointerEvent) => {
+    if (!touchPress || e.pointerId !== touchPress.id) return;
+    touchPress = null;
+    hover = null;
+    pc.redraw();
   };
 
   pc.canvas.addEventListener('pointermove', onMove);
   pc.canvas.addEventListener('pointerleave', onLeave);
   pc.canvas.addEventListener('pointerdown', onDown);
+  pc.canvas.addEventListener('pointerup', onUp);
+  pc.canvas.addEventListener('pointercancel', onCancel);
 
   return {
     update(v, who, act) {
@@ -430,7 +611,10 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
       view = v;
       viewer = who;
       canAct = act;
-      if (!act) hover = null;
+      if (!act) {
+        hover = null;
+        touchPress = null;
+      }
 
       pc.animate(DRAW_MS + HATCH_MS + BIG_MARK_MS + 120);
     },
@@ -438,6 +622,8 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerleave', onLeave);
       pc.canvas.removeEventListener('pointerdown', onDown);
+      pc.canvas.removeEventListener('pointerup', onUp);
+      pc.canvas.removeEventListener('pointercancel', onCancel);
       pc.destroy();
       wrap.remove();
     },
