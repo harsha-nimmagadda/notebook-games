@@ -2,13 +2,16 @@
  * Paper Racing: pen-on-graph-paper canvas UI with pan, pinch/wheel zoom, camera follow, and animated trails.
  */
 import { MAX_DPR, PaperCanvas, progress } from '../../paper/canvas';
-import { HAND_FONT, penCircle, penColor, penCross, penDot, penLine, penSoft } from '../../paper/pen';
+import { penCircle, penColor, penCross, penDot, penLine, penSoft } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
+import { drawCar, drawNumber } from './cars';
 import { bakeScene, PAPER, trackBounds, type Rect } from './art';
-import { candidatesFor, trackFor, type CandidateMove, type PRAction, type PRSettings, type PRView } from './engine';
+import { candidatesFor, trackFor, type CandidateMove, type CarState, type PRAction, type PRSettings, type PRView } from './engine';
 import type { Point, Track } from './tracks';
 
-const MOVE_MS = 240;
+const MOVE_MS = 380;
+/** Segments at least this long leave skid marks. */
+const SKID_SPEED = 4;
 const MIN_ZOOM = 8;
 const MAX_ZOOM = 64;
 
@@ -127,6 +130,8 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
   // Animation state for newly drawn move segments.
   let moveAnimSeat = -1;
   let moveAnimStart = 0;
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let moveDur = MOVE_MS;
   let lastMoves = -1;
   let lastTurn = -1;
 
@@ -234,57 +239,123 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     camRaf = requestAnimationFrame(step);
   };
 
-  const drawCarMarker = (
-    g: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    vx: number,
-    vy: number,
-    seat: Seat,
-    active: boolean,
-    out: boolean,
-    skipTurns: number,
-    dirFallback: Point,
-  ) => {
-    const color = penColor(seat);
-    const angle = vx === 0 && vy === 0 ? Math.atan2(dirFallback.y, dirFallback.x) : Math.atan2(vy, vx);
+  /** Screen position of a grid point. */
+  const toScreen = (p: Point): Point => ({ x: pc.w / 2 + (p.x - camX) * zoom, y: pc.h / 2 + (p.y - camY) * zoom });
 
-    if (active && !out) {
-      g.save();
-      g.fillStyle = penSoft(seat);
-      g.beginPath();
-      g.arc(x, y, 0.56, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
+  /** Heading from the car's speed, else its last movement, else the race direction. */
+  const headingOf = (car: CarState, dir: Point, skipLast = 0): number => {
+    if (!skipLast && (car.vel.x || car.vel.y)) return Math.atan2(car.vel.y, car.vel.x);
+    for (let i = car.trail.length - 1 - skipLast; i > 0; i--) {
+      const a = car.trail[i - 1]!;
+      const b = car.trail[i]!;
+      if (a.x !== b.x || a.y !== b.y) return Math.atan2(b.y - a.y, b.x - a.x);
     }
+    return Math.atan2(dir.y, dir.x);
+  };
 
+  /** Where car `seat` is drawn right now, easing along its newest segment with a little drift. */
+  const carPose = (v: PRView, seat: Seat, now: number) => {
+    const car = v.cars[seat]!;
+    const dir = trackFor(v).finishDir;
+    const t = seat === moveAnimSeat ? progress(now, moveAnimStart, moveDur) : 1;
+    const to = headingOf(car, dir);
+    if (t >= 1 || car.trail.length < 2) return { x: car.pos.x, y: car.pos.y, angle: to, t: 1 };
+    const a = car.trail[car.trail.length - 2]!;
+    const b = car.trail[car.trail.length - 1]!;
+    const from = headingOf(car, dir, 1);
+    const turn = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+    const slide = Math.sin(t * Math.PI) * Math.max(-0.22, Math.min(0.22, turn * 0.3));
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return {
+      x: a.x + (b.x - a.x) * t + ((b.y - a.y) / len) * slide,
+      y: a.y + (b.y - a.y) * t - ((b.x - a.x) / len) * slide,
+      // The tail steps out past the new heading, then catches up.
+      angle: from + turn * Math.min(1, t * 1.6) + turn * Math.sin(t * Math.PI) * 0.35,
+      t,
+    };
+  };
+
+  /** Skid marks on fast segments and the dotted racing line in the car's ink (world coordinates). */
+  const drawTrail = (g: CanvasRenderingContext2D, car: CarState, seat: Seat, pose: { x: number; y: number; t: number }) => {
+    const pts = car.trail;
+    const animating = pose.t < 1;
+    const end = (i: number): Point => (animating && i === pts.length - 1 ? pose : pts[i]!);
     g.save();
-    g.translate(x, y);
-    g.rotate(angle);
-    // Little pen-drawn top-down racecar / arrow capsule.
-    g.fillStyle = out ? 'rgba(120,120,120,0.45)' : color;
-    g.strokeStyle = '#fffdf6';
-    g.lineWidth = 1.6 / zoom;
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(30,30,30,0.2)';
+    g.lineWidth = 0.09;
     g.beginPath();
-    g.moveTo(0.42, 0);
-    g.lineTo(-0.26, -0.25);
-    g.lineTo(-0.18, 0);
-    g.lineTo(-0.26, 0.25);
-    g.closePath();
-    g.fill();
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < SKID_SPEED) continue;
+      const c = end(i);
+      for (const side of [-0.17, 0.17]) {
+        const ox = (-(b.y - a.y) / len) * side;
+        const oy = ((b.x - a.x) / len) * side;
+        g.moveTo(a.x + (c.x - a.x) * 0.1 + ox, a.y + (c.y - a.y) * 0.1 + oy);
+        g.lineTo(a.x + (c.x - a.x) * 0.65 + ox, a.y + (c.y - a.y) * 0.65 + oy);
+      }
+    }
     g.stroke();
+    g.strokeStyle = penColor(seat);
+    g.fillStyle = penColor(seat);
+    g.globalAlpha = car.out ? 0.4 : 0.85;
+    g.lineWidth = Math.max(0.08, 2 / zoom);
+    g.setLineDash([0.04, 0.24]);
+    g.beginPath();
+    for (let i = 1; i < pts.length; i++) {
+      const b = end(i);
+      g.moveTo(pts[i - 1]!.x, pts[i - 1]!.y);
+      g.lineTo(b.x, b.y);
+    }
+    g.stroke();
+    g.setLineDash([]);
+    for (let i = 0; i < pts.length - (animating ? 1 : 0); i++) {
+      g.beginPath();
+      g.arc(pts[i]!.x, pts[i]!.y, Math.max(0.07, 2 / zoom), 0, Math.PI * 2);
+      g.fill();
+    }
     g.restore();
+  };
 
-    if (out) {
-      penCross(g, x, y, 0.34, { color: '#d32f2f', width: 2.4 / zoom, wobble: 0.03, seed: seat + 700 });
-    } else if (skipTurns > 0) {
-      g.save();
-      g.font = `700 ${0.5}px ${HAND_FONT}`;
-      g.fillStyle = color;
-      g.textAlign = 'center';
-      g.textBaseline = 'bottom';
-      g.fillText(`⏸${skipTurns}`, x, y - 0.38);
-      g.restore();
+  /** Pit-board label above a car (screen coordinates). */
+  const drawBadge = (g: CanvasRenderingContext2D, text: string, x: number, y: number) => {
+    g.save();
+    g.font = "700 12px 'JetBrains Mono', monospace";
+    const w = g.measureText(text).width + 10;
+    g.fillStyle = '#111';
+    g.fillRect(x - w / 2, y - 9, w, 18);
+    g.fillStyle = '#ffd60a';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, x, y + 1);
+    g.restore();
+  };
+
+  const drawCars = (g: CanvasRenderingContext2D, v: PRView, poses: ReturnType<typeof carPose>[]) => {
+    // The car to move is drawn last so neighbours never cover it.
+    const order = v.cars.map((_, i) => i).sort((a, b) => Number(a === v.turn) - Number(b === v.turn));
+    for (const seat of order) {
+      const car = v.cars[seat]!;
+      const p = toScreen(poses[seat]!);
+      if (seat === v.turn && v.winners === null) {
+        g.save();
+        g.strokeStyle = '#111';
+        g.fillStyle = 'rgba(255,214,10,0.5)';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.arc(p.x, p.y, zoom * 0.56, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        g.restore();
+      }
+      drawCar(g, seat, p.x, p.y, poses[seat]!.angle, zoom, car.out ? 0.45 : 1);
+      drawNumber(g, seat, p.x, p.y, zoom);
+      if (car.out) drawBadge(g, 'OUT', p.x, p.y - zoom * 0.55 - 6);
+      else if (car.finished) drawBadge(g, 'FINISH', p.x, p.y - zoom * 0.55 - 6);
+      else if (car.skipTurns > 0) drawBadge(g, `PIT ${car.skipTurns}`, p.x, p.y - zoom * 0.55 - 6);
     }
   };
 
@@ -299,67 +370,15 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     g.scale(zoom, zoom);
     g.translate(-camX, -camY);
 
-    // Draw each car's dotted pen trail + dots.
-    const animProg = progress(now, moveAnimStart, MOVE_MS);
-    let activeDrawPos: Point | null = null;
+    const poses = v.cars.map((_, seat) => carPose(v, seat, now));
+    v.cars.forEach((car, seat) => drawTrail(g, car, seat, poses[seat]!));
+    g.restore();
+    drawCars(g, v, poses);
 
-    for (let seat = 0; seat < v.cars.length; seat++) {
-      const car = v.cars[seat]!;
-      const color = penColor(seat);
-      const trail = car.trail;
-      const isAnimating = seat === moveAnimSeat && animProg < 1 && trail.length >= 2;
-
-      // Trail segments.
-      g.save();
-      g.strokeStyle = color;
-      g.lineWidth = (seat === v.turn ? 2.4 : 1.9) / zoom;
-      g.lineCap = 'round';
-      g.setLineDash([0.14, 0.22]);
-      if (car.out) g.globalAlpha = 0.45;
-      g.beginPath();
-      const segLimit = isAnimating ? trail.length - 1 : trail.length;
-      for (let i = 1; i < segLimit; i++) {
-        g.moveTo(trail[i - 1]!.x, trail[i - 1]!.y);
-        g.lineTo(trail[i]!.x, trail[i]!.y);
-      }
-      g.stroke();
-      g.restore();
-
-      // Animated newest segment.
-      let drawPos = car.pos;
-      if (isAnimating) {
-        const a = trail[trail.length - 2]!;
-        const b = trail[trail.length - 1]!;
-        const cx = a.x + (b.x - a.x) * animProg;
-        const cy = a.y + (b.y - a.y) * animProg;
-        drawPos = { x: cx, y: cy };
-        g.save();
-        g.strokeStyle = color;
-        g.lineWidth = 2.6 / zoom;
-        g.lineCap = 'round';
-        g.setLineDash([0.14, 0.22]);
-        g.beginPath();
-        g.moveTo(a.x, a.y);
-        g.lineTo(cx, cy);
-        g.stroke();
-        g.restore();
-      }
-      if (seat === v.turn) activeDrawPos = drawPos;
-
-      // Dots at visited points.
-      const dotR = Math.max(0.1, 2.6 / zoom);
-      const dotLimit = isAnimating ? trail.length - 1 : trail.length;
-      for (let i = 0; i < dotLimit; i++) {
-        penDot(g, trail[i]!.x, trail[i]!.y, dotR, color);
-      }
-    }
-
-    // Draw cars on top of trails.
-    for (let seat = 0; seat < v.cars.length; seat++) {
-      const car = v.cars[seat]!;
-      const p = seat === v.turn && activeDrawPos ? activeDrawPos : car.pos;
-      drawCarMarker(g, p.x, p.y, car.vel.x, car.vel.y, seat, seat === v.turn && v.winners === null, car.out, car.skipTurns, track.finishDir);
-    }
+    g.save();
+    g.translate(w / 2, h / 2);
+    g.scale(zoom, zoom);
+    g.translate(-camX, -camY);
 
     // Draw the 9 candidate points for the current acting player.
     if (canAct && viewer !== null && v.winners === null && viewer === v.turn) {
@@ -686,6 +705,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         } else {
           moveAnimSeat = movedSeat;
           moveAnimStart = now;
+          moveDur = reduced?.matches ? 0 : MOVE_MS;
           ctx.sound(nextCar.finished ? 'claim' : 'pen');
         }
       }
