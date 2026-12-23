@@ -441,244 +441,318 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     })
     .catch(() => undefined);
 
-  // Render controls according to phase
-  const renderControls = () => {
-    controls.innerHTML = '';
-    const v = view;
-    if (!v) return;
+  // Persistent phase controls (never rebuild inputs while they exist in the same phase)
+  // 1. Teacher's notebook card for secret word entry
+  const settingCard = document.createElement('div');
+  settingCard.className = 'hangman-setting-card';
+  settingCard.hidden = true;
 
-    // 1. Setting phase
-    if (v.phase === 'setting') {
-      const isSetter = viewer !== null && viewer === v.setter;
-      if (isSetter && canAct) {
-        const card = document.createElement('div');
-        card.className = 'hangman-setting-card';
+  const settingHead = document.createElement('div');
+  settingHead.className = 'hangman-setting-head';
+  const settingTitle = document.createElement('h3');
+  settingTitle.className = 'hangman-setting-title';
+  settingTitle.textContent = 'Pick a Secret Word or Phrase';
+  const settingBadge = document.createElement('span');
+  settingBadge.className = 'hangman-setting-badge';
+  settingBadge.textContent = "Teacher's Card";
+  settingHead.append(settingTitle, settingBadge);
 
-        const title = document.createElement('h3');
-        title.className = 'hangman-setting-title';
-        title.textContent = 'Pick a Secret Word or Phrase';
+  const wordLabel = document.createElement('label');
+  wordLabel.className = 'hangman-setting-label';
+  wordLabel.textContent = 'Secret word or phrase';
+  const wordInput = document.createElement('input');
+  wordInput.type = 'text';
+  wordInput.className = 'hangman-setting-input';
+  wordInput.placeholder = '3–24 letters (spaces allowed)';
+  wordInput.maxLength = 28;
+  wordInput.autocomplete = 'off';
+  wordInput.spellcheck = false;
+  wordInput.setAttribute('enterkeyhint', 'done');
+  wordLabel.append(wordInput);
 
-        const wordInput = document.createElement('input');
-        wordInput.type = 'text';
-        wordInput.className = 'hangman-setting-input';
-        wordInput.placeholder = 'Secret word (3-24 letters)';
-        wordInput.maxLength = 24;
+  const catLabel = document.createElement('label');
+  catLabel.className = 'hangman-setting-label';
+  catLabel.textContent = 'Category hint (optional)';
+  const catInput = document.createElement('input');
+  catInput.type = 'text';
+  catInput.className = 'hangman-setting-input';
+  catInput.placeholder = 'e.g. Animals, Food & Drink';
+  catInput.maxLength = 30;
+  catInput.autocomplete = 'off';
+  catInput.setAttribute('enterkeyhint', 'done');
+  catLabel.append(catInput);
 
-        const catInput = document.createElement('input');
-        catInput.type = 'text';
-        catInput.className = 'hangman-setting-input';
-        catInput.placeholder = 'Category hint (optional, e.g. Animals)';
-        catInput.maxLength = 30;
+  const errDiv = document.createElement('div');
+  errDiv.className = 'hangman-error';
+  errDiv.setAttribute('role', 'alert');
 
-        const errDiv = document.createElement('div');
-        errDiv.className = 'hangman-error';
+  const settingBtns = document.createElement('div');
+  settingBtns.className = 'hangman-setting-btns';
 
-        const btns = document.createElement('div');
-        btns.className = 'hangman-setting-btns';
+  const randomBtn = document.createElement('button');
+  randomBtn.type = 'button';
+  randomBtn.className = 'btn';
+  randomBtn.textContent = 'Pick for me';
+  randomBtn.onclick = () => {
+    const entry = WORDS[Math.floor(Math.random() * WORDS.length)]!;
+    wordInput.value = entry.word;
+    catInput.value = entry.category;
+    errDiv.textContent = '';
+  };
 
-        const randomBtn = document.createElement('button');
-        randomBtn.type = 'button';
-        randomBtn.className = 'btn';
-        randomBtn.textContent = 'Pick for me';
-        randomBtn.onclick = () => {
-          const entry = WORDS[Math.floor(Math.random() * WORDS.length)]!;
-          wordInput.value = entry.word;
-          catInput.value = entry.category;
-          errDiv.textContent = '';
-        };
-
-        const playBtn = document.createElement('button');
-        playBtn.type = 'button';
-        playBtn.className = 'btn primary';
-        playBtn.textContent = 'Set Secret Word';
-        playBtn.onclick = () => {
-          const res = validateSecret(wordInput.value, catInput.value);
-          if (!res.valid) {
-            errDiv.textContent = res.error ?? 'Invalid secret word.';
-            return;
-          }
-          ctx.sound('pen');
-          ctx.act({ type: 'setWord', word: res.word!, category: res.category });
-        };
-
-        btns.append(randomBtn, playBtn);
-        card.append(title, wordInput, catInput, errDiv, btns);
-        controls.append(card);
-      } else {
-        const waiting = document.createElement('div');
-        waiting.className = 'hangman-setting-card';
-        const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
-        const waitP = document.createElement('p');
-        waitP.style.cssText = 'margin:0;font-size:1.15rem;font-weight:600;';
-        waitP.textContent = `Waiting for ${setterName} to set a secret word...`;
-        waiting.append(waitP);
-        controls.append(waiting);
-      }
+  const submitSecret = () => {
+    if (!view || view.phase !== 'setting' || !canAct || viewer !== view.setter) return;
+    const res = validateSecret(wordInput.value, catInput.value);
+    if (!res.valid) {
+      errDiv.textContent = res.error ?? 'Invalid secret word.';
       return;
     }
+    errDiv.textContent = '';
+    wordInput.value = '';
+    catInput.value = '';
+    ctx.sound('pen');
+    ctx.act({ type: 'setWord', word: res.word!, category: res.category });
+  };
 
-    // 2. Guessing phase
-    if (v.phase === 'guessing') {
-      const kb = document.createElement('div');
-      kb.className = 'hangman-keyboard';
+  const playBtn = document.createElement('button');
+  playBtn.type = 'button';
+  playBtn.className = 'btn primary';
+  playBtn.textContent = 'Set Secret Word';
+  playBtn.onclick = submitSecret;
 
-      const rows = [
-        ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
-        ['J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'],
-        ['S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
-      ];
+  wordInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitSecret();
+    }
+  });
+  catInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitSecret();
+    }
+  });
 
-      const isMyTurn = canAct && viewer !== null && viewer === v.currentGuesser;
+  settingBtns.append(randomBtn, playBtn);
+  settingCard.append(settingHead, wordLabel, catLabel, errDiv, settingBtns);
 
-      for (const row of rows) {
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'hangman-kb-row';
-        for (const letter of row) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'hangman-key';
+  // Waiting card (for non-setter seats during setting phase)
+  const waitingCard = document.createElement('div');
+  waitingCard.className = 'hangman-wait-card';
+  waitingCard.hidden = true;
+  const waitingText = document.createElement('p');
+  waitingText.style.margin = '0';
+  waitingCard.append(waitingText);
 
-          const span = document.createElement('span');
-          span.textContent = letter;
-          btn.append(span);
+  // 2. Guessing panel (A-Z chalk keyboard + solve box)
+  const guessingPanel = document.createElement('div');
+  guessingPanel.className = 'hangman-controls';
+  guessingPanel.hidden = true;
 
-          const isGuessed = v.guessedLetters.includes(letter);
-          const isWrong = v.wrongLetters.includes(letter);
-          if (isGuessed) {
-            btn.disabled = true;
-            btn.classList.add('used', isWrong ? 'wrong' : 'found');
-            btn.setAttribute('aria-label', `${letter}, ${isWrong ? 'wrong' : 'found'}`);
-            const record = v.letterGuesses.find((lg) => lg.letter === letter);
-            const guesserSeat = record ? record.seat : 0;
-            const ink = chalkColor(guesserSeat);
-            btn.style.setProperty('--key-chalk', ink);
+  const kb = document.createElement('div');
+  kb.className = 'hangman-keyboard';
+  const rows = [
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
+    ['J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'],
+    ['S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
+  ];
 
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('viewBox', '0 0 32 32');
-            svg.setAttribute('aria-hidden', 'true');
-            svg.setAttribute('class', 'hangman-key-mark');
-            if (isWrong) {
-              // Struck through in guesser's chalk colour
-              const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-              path.setAttribute('d', 'M5 24 L27 8');
-              path.setAttribute('stroke', ink);
-              path.setAttribute('stroke-width', '3');
-              path.setAttribute('stroke-linecap', 'round');
-              svg.append(path);
-            } else {
-              // Circled in guesser's chalk colour
-              const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-              circle.setAttribute('cx', '16');
-              circle.setAttribute('cy', '16');
-              circle.setAttribute('r', '12.5');
-              circle.setAttribute('fill', 'none');
-              circle.setAttribute('stroke', ink);
-              circle.setAttribute('stroke-width', '2.6');
-              circle.setAttribute('stroke-dasharray', '56 3 16 2');
-              circle.setAttribute('stroke-linecap', 'round');
-              svg.append(circle);
-            }
-            btn.append(svg);
-          } else {
-            btn.setAttribute('aria-label', `Guess letter ${letter}`);
-            btn.disabled = !isMyTurn;
-            btn.onclick = () => {
-              if (isMyTurn) {
-                ctx.sound('pen');
-                ctx.act({ type: 'guessLetter', letter });
-              }
-            };
-          }
-          rowDiv.append(btn);
-        }
-        kb.append(rowDiv);
-      }
-      controls.append(kb);
+  interface KeySlot {
+    btn: HTMLButtonElement;
+    circle: SVGCircleElement;
+    strike: SVGPathElement;
+  }
+  const keySlots = new Map<string, KeySlot>();
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
-      // Solve box
-      const solveRow = document.createElement('div');
-      solveRow.className = 'hangman-solve-box';
+  for (const row of rows) {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'hangman-kb-row';
+    for (const letter of row) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hangman-key';
+      btn.setAttribute('aria-label', `Guess letter ${letter}`);
 
-      const solveInput = document.createElement('input');
-      solveInput.type = 'text';
-      solveInput.className = 'hangman-solve-input';
-      solveInput.placeholder = isMyTurn ? 'Solve whole word (wrong solve costs 2 strokes)...' : 'Waiting for turn...';
-      solveInput.disabled = !isMyTurn;
+      const span = document.createElement('span');
+      span.textContent = letter;
 
-      const solveBtn = document.createElement('button');
-      solveBtn.type = 'button';
-      solveBtn.className = 'btn small';
-      solveBtn.textContent = 'Solve';
-      solveBtn.disabled = !isMyTurn;
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 32 32');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('class', 'hangman-key-mark');
 
-      const doSolve = () => {
-        const val = solveInput.value.trim();
-        if (val && isMyTurn) {
-          ctx.sound('pen');
-          ctx.act({ type: 'solve', solution: val });
-          solveInput.value = '';
-        }
+      const circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('cx', '16');
+      circle.setAttribute('cy', '16');
+      circle.setAttribute('r', '12.5');
+      circle.setAttribute('fill', 'none');
+      circle.setAttribute('stroke-width', '2.6');
+      circle.setAttribute('stroke-dasharray', '56 3 16 2');
+      circle.setAttribute('stroke-linecap', 'round');
+      circle.style.display = 'none';
+
+      const strike = document.createElementNS(SVG_NS, 'path');
+      strike.setAttribute('d', 'M5 24 L27 8');
+      strike.setAttribute('stroke-width', '3');
+      strike.setAttribute('stroke-linecap', 'round');
+      strike.style.display = 'none';
+
+      svg.append(circle, strike);
+      btn.append(span, svg);
+
+      btn.onclick = () => {
+        if (!view || view.phase !== 'guessing' || !canAct || viewer === null || viewer !== view.currentGuesser) return;
+        if (view.guessedLetters.includes(letter)) return;
+        ctx.sound('pen');
+        ctx.act({ type: 'guessLetter', letter });
       };
 
-      solveBtn.onclick = doSolve;
-      solveInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          doSolve();
-        }
-      });
+      keySlots.set(letter, { btn, circle, strike });
+      rowDiv.append(btn);
+    }
+    kb.append(rowDiv);
+  }
 
-      solveRow.append(solveInput, solveBtn);
-      controls.append(solveRow);
+  const solveRow = document.createElement('div');
+  solveRow.className = 'hangman-solve-box';
 
-      const hint = document.createElement('div');
-      hint.className = 'hangman-solve-hint';
-      hint.textContent = 'Tip: You can also press keys A–Z on your physical keyboard to guess';
-      controls.append(hint);
+  const solveInput = document.createElement('input');
+  solveInput.type = 'text';
+  solveInput.className = 'hangman-solve-input';
+  solveInput.maxLength = 50;
+  solveInput.autocomplete = 'off';
+  solveInput.spellcheck = false;
+  solveInput.setAttribute('aria-label', 'Solve whole word');
+  solveInput.setAttribute('enterkeyhint', 'send');
 
-      return;
+  const solveBtn = document.createElement('button');
+  solveBtn.type = 'button';
+  solveBtn.className = 'btn small';
+  solveBtn.textContent = 'Solve';
+
+  const doSolve = () => {
+    if (!view || view.phase !== 'guessing' || !canAct || viewer === null || viewer !== view.currentGuesser) return;
+    const val = solveInput.value.trim();
+    if (val) {
+      ctx.sound('pen');
+      ctx.act({ type: 'solve', solution: val });
+      solveInput.value = '';
+    }
+  };
+
+  solveBtn.onclick = doSolve;
+  solveInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      doSolve();
+    }
+  });
+
+  solveRow.append(solveInput, solveBtn);
+
+  const solveHint = document.createElement('div');
+  solveHint.className = 'hangman-solve-hint';
+  solveHint.textContent = 'Tip: You can also press keys A–Z on your physical keyboard to guess';
+
+  guessingPanel.append(kb, solveRow, solveHint);
+
+  // 3. Reveal banner
+  const revealBanner = document.createElement('div');
+  revealBanner.className = 'hangman-reveal-banner';
+  revealBanner.hidden = true;
+  const revealText = document.createElement('div');
+  revealText.className = 'hangman-reveal-text';
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'btn primary';
+  nextBtn.onclick = () => {
+    if (!view || view.phase !== 'reveal' || !canAct || viewer === null || viewer !== view.setter) return;
+    ctx.act({ type: 'nextRound' });
+  };
+  revealBanner.append(revealText, nextBtn);
+
+  // 4. Over banner
+  const overBanner = document.createElement('div');
+  overBanner.className = 'hangman-reveal-banner';
+  overBanner.hidden = true;
+  const overText = document.createElement('div');
+  overText.className = 'hangman-reveal-text';
+  overText.textContent = 'Game Over! Final scores are in.';
+  overBanner.append(overText);
+
+  controls.append(settingCard, waitingCard, guessingPanel, revealBanner, overBanner);
+
+  // Patch persistent controls in place without replacing focused inputs
+  const syncControls = (v: HangmanView, fresh: boolean) => {
+    const isSetterCard = v.phase === 'setting' && canAct && viewer !== null && viewer === v.setter;
+    const isSettingWait = v.phase === 'setting' && !isSetterCard;
+
+    settingCard.hidden = !isSetterCard;
+    if (!isSetterCard || fresh) {
+      wordInput.value = '';
+      catInput.value = '';
+      errDiv.textContent = '';
     }
 
-    // 3. Reveal phase
-    if (v.phase === 'reveal') {
-      const banner = document.createElement('div');
-      banner.className = 'hangman-reveal-banner';
+    waitingCard.hidden = !isSettingWait;
+    if (isSettingWait) {
+      const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
+      waitingText.textContent = `Waiting for ${setterName} to set a secret word...`;
+    }
 
-      const text = document.createElement('div');
-      text.className = 'hangman-reveal-text';
+    const isGuessing = v.phase === 'guessing';
+    guessingPanel.hidden = !isGuessing;
+    if (fresh) {
+      solveInput.value = '';
+    }
+    if (isGuessing) {
+      const isMyTurn = canAct && viewer !== null && viewer === v.currentGuesser;
+      for (const [letter, slot] of keySlots) {
+        const isGuessed = v.guessedLetters.includes(letter);
+        const isWrong = v.wrongLetters.includes(letter);
+        if (isGuessed) {
+          slot.btn.disabled = true;
+          slot.btn.className = `hangman-key used ${isWrong ? 'wrong' : 'found'}`;
+          slot.btn.setAttribute('aria-label', `${letter}, ${isWrong ? 'wrong' : 'found'}`);
+          const record = v.letterGuesses.find((lg) => lg.letter === letter);
+          const ink = chalkColor(record ? record.seat : 0);
+          slot.btn.style.setProperty('--key-chalk', ink);
+          slot.circle.style.display = isWrong ? 'none' : '';
+          slot.circle.setAttribute('stroke', ink);
+          slot.strike.style.display = isWrong ? '' : 'none';
+          slot.strike.setAttribute('stroke', ink);
+        } else {
+          slot.btn.disabled = !isMyTurn;
+          slot.btn.className = 'hangman-key';
+          slot.btn.setAttribute('aria-label', `Guess letter ${letter}`);
+          slot.btn.style.removeProperty('--key-chalk');
+          slot.circle.style.display = 'none';
+          slot.strike.style.display = 'none';
+        }
+      }
+
+      solveInput.disabled = !isMyTurn;
+      const nextPlaceholder = isMyTurn ? 'Solve whole word (wrong = 2 strokes)...' : 'Waiting for turn...';
+      if (solveInput.placeholder !== nextPlaceholder) solveInput.placeholder = nextPlaceholder;
+      solveBtn.disabled = !isMyTurn;
+    }
+
+    const isReveal = v.phase === 'reveal';
+    revealBanner.hidden = !isReveal;
+    if (isReveal) {
       if (v.revealReason === 'solved') {
         const solverName = v.solver !== null ? (ctx.players[v.solver]?.name ?? `Player ${v.solver + 1}`) : 'Someone';
-        text.textContent = `${solverName} solved the word! (+3 bonus)`;
+        revealText.textContent = `${solverName} solved the word! (+3 bonus)`;
       } else {
         const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
-        text.textContent = `The figure was completed! Setter ${setterName} scores ${v.maxStrokes} points!`;
+        revealText.textContent = `The figure was completed! Setter ${setterName} scores ${v.maxStrokes} points!`;
       }
-
-      const nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'btn primary';
       nextBtn.textContent = v.round + 1 < v.totalRounds ? 'Next Round' : 'Finish Game';
       nextBtn.disabled = !(canAct && viewer !== null && viewer === v.setter);
-      nextBtn.onclick = () => {
-        if (nextBtn.disabled) return;
-        ctx.act({ type: 'nextRound' });
-      };
-
-      banner.append(text, nextBtn);
-      controls.append(banner);
-      return;
     }
 
-    // 4. Over phase
-    if (v.phase === 'over') {
-      const overCard = document.createElement('div');
-      overCard.className = 'hangman-reveal-banner';
-      const overText = document.createElement('div');
-      overText.className = 'hangman-reveal-text';
-      overText.textContent = 'Game Over! Final scores are in.';
-      overCard.append(overText);
-      controls.append(overCard);
-    }
+    overBanner.hidden = v.phase !== 'over';
   };
 
   // Physical keyboard listener
@@ -747,7 +821,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         hudStatus.textContent = 'Game over';
       }
 
-      renderControls();
+      syncControls(v, fresh);
       pc.animate(STROKE_DRAW_MS + 80);
     },
     destroy() {
