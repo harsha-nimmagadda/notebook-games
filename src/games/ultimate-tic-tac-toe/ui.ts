@@ -20,12 +20,14 @@ import {
 } from '../_classics/pencil';
 import type { GameUI, Seat, UICtx } from '../types';
 import { check3x3Win, isBoardFull, type UTTTAction, type UTTTSettings, type UTTTView } from './engine';
+import { sounds } from './sounds';
 
 const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const DRAW_MS = REDUCED ? 0 : 220;
 const HATCH_MS = REDUCED ? 0 : 340;
 const BIG_MARK_MS = REDUCED ? 0 : 300;
 const MACRO_WIN_MS = REDUCED ? 0 : 400;
+const SHAKE_MS = REDUCED ? 0 : 260;
 
 function drawPencilMark(
   g: CanvasRenderingContext2D,
@@ -71,7 +73,9 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
 
   const cellAt = new Map<number, number>();
   const boardAt = new Map<number, number>();
+  const timers: number[] = [];
   let macroWinAt = 0;
+  let shakeAt = 0;
   let prevMoves = -1;
 
   const wrap = document.createElement('div');
@@ -118,6 +122,17 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
 
     const { totalSize, boardSize, cellSize, ox, oy } = layout(w, h);
     const isOver = v.winner !== -1;
+
+    let shaken = false;
+    if (SHAKE_MS > 0 && shakeAt > 0) {
+      const st = now - shakeAt;
+      if (st >= 0 && st < SHAKE_MS) {
+        const decay = 1 - st / SHAKE_MS;
+        g.save();
+        g.translate(Math.sin(st * 0.14) * 3.5 * decay, Math.cos(st * 0.19) * 2.5 * decay);
+        shaken = true;
+      }
+    }
 
     // 1. Small board fine pencil grids
     const subPad = Math.max(4, boardSize * 0.055);
@@ -437,7 +452,7 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
       }
     }
 
-    // 9. Overall game winning line
+    // 9. Overall game winning line: red pencil strike through the three winning boards
     if (v.winningBoards && v.winningBoards.length === 3 && (v.winner === 0 || v.winner === 1)) {
       const b1 = v.winningBoards[0]!;
       const b3 = v.winningBoards[2]!;
@@ -449,17 +464,19 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
       const dx = x2 - x1;
       const dy = y2 - y1;
       const len = Math.hypot(dx, dy) || 1;
-      const over = Math.max(14, len * 0.14);
+      const over = Math.max(16, len * 0.15);
 
       pencilLine(g, x1 - (dx / len) * over, y1 - (dy / len) * over, x2 + (dx / len) * over, y2 + (dy / len) * over, {
-        color: penColor(v.winner),
+        color: RED_PENCIL,
         progress: p,
-        width: Math.max(6, Math.min(11, totalSize * 0.025)),
+        width: Math.max(7, Math.min(13, totalSize * 0.028)),
         wobble: 2.0,
         seed: 888,
-        alpha: 0.92,
+        alpha: 0.94,
       });
     }
+
+    if (shaken) g.restore();
   };
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
@@ -579,31 +596,52 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
         cellAt.clear();
         boardAt.clear();
         macroWinAt = 0;
+        shakeAt = 0;
       }
 
+      let placedSeat: Seat | null = null;
       for (let i = 0; i < v.cells.length; i++) {
         if (v.cells[i] !== -1 && !cellAt.has(i)) {
           cellAt.set(i, isNewGame && v.moves === 0 ? 0 : now);
+          placedSeat = v.cells[i] as Seat;
         }
       }
 
       let newSmallWin = false;
+      let newSmallDraw = false;
       for (let b = 0; b < 9; b++) {
         if (v.boards[b] !== -1 && !boardAt.has(b)) {
           boardAt.set(b, isNewGame && v.moves === 0 ? 0 : now + DRAW_MS * 0.65);
-          newSmallWin = true;
+          if (v.boards[b] === 0 || v.boards[b] === 1) newSmallWin = true;
+          else newSmallDraw = true;
         }
       }
 
-      if (v.winningBoards && (!prev || !prev.winningBoards)) {
+      const newMacroWin = !!(v.winningBoards && (!prev || !prev.winningBoards));
+      if (newMacroWin) {
         macroWinAt = now + DRAW_MS + HATCH_MS * 0.5;
       }
 
       if (prev && v.moves > prevMoves) {
-        if (v.winningBoards || newSmallWin) {
-          ctx.sound('claim');
-        } else {
-          ctx.sound('pen');
+        if (placedSeat !== null) sounds.scratch(placedSeat === 0 ? 2 : 1);
+        if (newSmallWin) {
+          if (SHAKE_MS > 0) shakeAt = now + DRAW_MS * 0.65;
+          timers.push(
+            window.setTimeout(() => {
+              sounds.hatch();
+              sounds.boardWin();
+              try {
+                navigator.vibrate?.(15);
+              } catch {
+                /* ignore */
+              }
+            }, DRAW_MS * 0.65),
+          );
+        } else if (newSmallDraw) {
+          timers.push(window.setTimeout(() => sounds.scribble(), DRAW_MS * 0.65));
+        }
+        if (newMacroWin) {
+          timers.push(window.setTimeout(() => sounds.matchWin(), DRAW_MS + HATCH_MS * 0.5));
         }
       }
       prevMoves = v.moves;
@@ -616,9 +654,17 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
         touchPress = null;
       }
 
-      pc.animate(DRAW_MS + HATCH_MS + BIG_MARK_MS + 120);
+      if (REDUCED) {
+        pc.redraw();
+      } else {
+        const animDur = newMacroWin
+          ? DRAW_MS + HATCH_MS * 0.5 + MACRO_WIN_MS + 140
+          : DRAW_MS + HATCH_MS + BIG_MARK_MS + 140;
+        pc.animate(animDur);
+      }
     },
     destroy() {
+      timers.forEach((t) => clearTimeout(t));
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerleave', onLeave);
       pc.canvas.removeEventListener('pointerdown', onDown);
