@@ -966,6 +966,11 @@ html[data-game="hangman"] .hangman-report-score {
     justify-content: center;
     overflow-y: auto;
   }
+  /* The guess panel nests the same class: the width above must not become its height. */
+  html[data-game="hangman"] .hangman-controls .hangman-controls {
+    flex: none;
+    overflow: visible;
+  }
   html[data-game="hangman"] .hangman-solve-box {
     gap: 5px;
   }
@@ -975,5 +980,19 @@ html[data-game="hangman"] .hangman-report-score {
   }
   html[data-game="hangman"] .hangman-solve-hint {
     display: none;
+  }
+}
+
+/* Narrow phones: the top bar already says whose turn it is, so give that room to the hint, which must be readable. */
+@media (max-width: 480px) {
+  html[data-game="hangman"] .hangman-hud-status {
+    display: none;
+  }
+  html[data-game="hangman"] .hangman-hud-category {
+    max-width: none;
+    white-space: normal;
+    text-align: right;
+    line-height: 1.15;
+    border-radius: 12px;
   }
 }

@@ -38,6 +38,8 @@ export interface ViewSummary {
   scores?: (number | string)[];
   /** Short status line, e.g. "Red's turn", "Round 2 · letter K". */
   status?: string;
+  /** True when acting is only housekeeping (e.g. "Next round"), so the shell skips its "Your turn!" alert. */
+  quiet?: boolean;
   /** Non-null once the match is over. */
   outcome: Outcome | null;
 }

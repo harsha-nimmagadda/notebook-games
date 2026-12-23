@@ -144,7 +144,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
 
     const isWide = w >= 540 || w > h * 1.25;
     if (isWide) {
-      const gallowsW = Math.round(innerW * 0.42);
+      const gallowsW = Math.round(innerW * (w >= 540 ? 0.42 : 0.33)); // phone landscape: favour the word
       const wordW = innerW - gallowsW - 8;
       return {
         m,
@@ -1045,7 +1045,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       }
 
       solveInput.disabled = !isMyTurn;
-      const nextPlaceholder = isMyTurn ? 'Solve whole word (wrong = 2 strokes)...' : 'Waiting for turn...';
+      const nextPlaceholder = isMyTurn ? 'Solve it (miss = 2 strokes)' : 'Waiting for turn...';
       if (solveInput.placeholder !== nextPlaceholder) solveInput.placeholder = nextPlaceholder;
       solveBtn.disabled = !isMyTurn;
     }
@@ -1172,7 +1172,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       wrap.classList.toggle('phase-guessing', v.phase === 'guessing');
 
       hudRound.textContent = `Round ${v.round + 1} of ${v.totalRounds}`;
-      hudCategory.textContent = v.category ? `Category: ${v.category}` : '';
+      hudCategory.textContent = v.category ? `Hint: ${v.category}` : '';
       hudCategory.style.display = v.category ? 'inline-block' : 'none';
 
       if (v.phase === 'setting') {

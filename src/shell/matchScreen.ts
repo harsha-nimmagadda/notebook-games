@@ -178,7 +178,7 @@ export class MatchScreen {
     this.renderStrip(vsum, persp);
     this.statusEl.textContent = vsum.status ?? (over ? 'Game over' : this.turnText(sum.toAct));
     // Grab attention when the turn passes to someone on this device (not on every refresh of the same turn).
-    const turnOwner = canAct ? persp : null;
+    const turnOwner = canAct && !vsum.quiet ? persp : null;
     if (turnOwner !== null && (this.prevTurnOwner !== turnOwner || !this.prevCanAct)) this.announceTurn(turnOwner);
     this.prevTurnOwner = turnOwner;
     this.prevCanAct = canAct;

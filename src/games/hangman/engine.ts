@@ -562,9 +562,9 @@ export function summary(v: HangmanView): ViewSummary {
 
   let status = '';
   if (v.phase === 'setting') {
-    status = `Round ${v.round + 1}/${v.totalRounds} · ${v.names[v.setter]} is picking a word`;
+    status = `${v.names[v.setter]} is picking a word`;
   } else if (v.phase === 'guessing') {
-    status = `Round ${v.round + 1}/${v.totalRounds} · ${v.names[v.currentGuesser]}'s turn to guess`;
+    status = `${v.names[v.currentGuesser]}'s turn to guess`;
   } else if (v.phase === 'reveal') {
     status = v.revealReason === 'solved' ? `Word solved by ${v.solver !== null ? v.names[v.solver] : 'someone'}!` : `Figure completed!`;
   } else {
@@ -575,6 +575,7 @@ export function summary(v: HangmanView): ViewSummary {
     toAct,
     scores: v.scores,
     status,
+    quiet: v.phase === 'reveal',
     outcome,
   };
 }
