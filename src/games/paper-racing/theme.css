@@ -2,6 +2,13 @@
 html[data-game="paper-racing"] {
   --pr-hud: 'Racing Sans One', 'Arial Black', sans-serif;
   --pr-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --bg: #f1f1ec;
+  --panel: #ffffff;
+  --panel-2: #e9e9e4;
+  --border: #b9b9b1;
+  --text: #17171a;
+  --dim: #55555e;
+  --accent: #c1121f;
 }
 
 html[data-game="paper-racing"] .pr-wrap {
@@ -93,3 +100,183 @@ html[data-game="paper-racing"] .pr-btn:active { background: #ffd60a; color: #111
     margin: auto 0 0;
   }
 }
+
+html[data-game="paper-racing"] body {
+  background:
+    linear-gradient(rgba(60, 110, 190, .13) 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(90deg, rgba(60, 110, 190, .13) 1px, transparent 1px) 0 0 / 22px 22px,
+    #f4f4ee;
+}
+
+/* Broadcast top bar */
+html[data-game="paper-racing"] .mbar {
+  background: #141417;
+  color: #fff;
+  border-bottom: 4px solid;
+  border-image: repeating-linear-gradient(90deg, #e63946 0 16px, #fff 16px 32px) 4;
+  padding-bottom: 6px;
+}
+
+html[data-game="paper-racing"] .mbar-title h2 {
+  font-family: var(--pr-hud);
+  font-weight: 400;
+  font-style: italic;
+  letter-spacing: .03em;
+  color: #fff;
+}
+
+html[data-game="paper-racing"] .mbar-status,
+html[data-game="paper-racing"] .mbar-status.my-turn {
+  font-family: var(--pr-mono);
+  font-size: .85rem;
+  color: #c9c9d1;
+}
+
+html[data-game="paper-racing"] .mbar-status.my-turn { color: #ffd60a; font-weight: 700; }
+
+html[data-game="paper-racing"] .mbar .icon-btn {
+  background: #26262c;
+  border: 1px solid #55555f;
+  border-radius: 6px;
+  color: #fff;
+}
+
+/* Timing tower: number, name, position and lap */
+html[data-game="paper-racing"] .strip {
+  gap: 4px;
+  padding: 4px 6px;
+  background: #222228;
+}
+
+html[data-game="paper-racing"] .strip .chip {
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 8px 0 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 3px;
+  background: #141417;
+  color: #fff;
+  box-shadow: none;
+  transform: none;
+  font-size: .95rem;
+}
+
+html[data-game="paper-racing"] .strip .chip::before {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  border-left: 7px solid var(--ink);
+  background: #fff;
+  color: #141417;
+  font: 700 .9rem var(--pr-mono);
+}
+
+html[data-game="paper-racing"] .strip .chip:nth-child(1)::before { content: '1'; }
+
+html[data-game="paper-racing"] .strip .chip:nth-child(2)::before { content: '2'; }
+
+html[data-game="paper-racing"] .strip .chip:nth-child(3)::before { content: '3'; }
+
+html[data-game="paper-racing"] .strip .chip:nth-child(4)::before { content: '4'; }
+
+html[data-game="paper-racing"] .strip .chip:nth-child(5)::before { content: '5'; }
+
+html[data-game="paper-racing"] .strip .chip:nth-child(6)::before { content: '6'; }
+
+html[data-game="paper-racing"] .strip .chip.active { box-shadow: 0 0 0 2px #ffd60a; transform: none; }
+
+html[data-game="paper-racing"] .strip .chip.won { background: #ffd60a; color: #141417; }
+
+html[data-game="paper-racing"] .strip .chip .chip-score {
+  font: 700 .75rem var(--pr-mono);
+  color: #ffd60a;
+}
+
+html[data-game="paper-racing"] .strip .chip.won .chip-score { color: #141417; }
+
+/* Buttons, dialogs, banners */
+html[data-game="paper-racing"] .btn {
+  border: 2px solid #141417;
+  border-radius: 6px;
+  background: #fff;
+  color: #17171a;
+  box-shadow: 0 3px 0 #141417;
+}
+
+html[data-game="paper-racing"] .btn.primary { background: #c1121f; border-color: #141417; color: #fff; }
+
+html[data-game="paper-racing"] .btn.primary:hover:not(:disabled) { background: #a30f1a; }
+
+html[data-game="paper-racing"] .btn.big { font-family: var(--pr-hud); letter-spacing: .03em; }
+
+html[data-game="paper-racing"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #141417; }
+
+html[data-game="paper-racing"] .modal {
+  background: #fff;
+  border: 2px solid #141417;
+  border-radius: 8px;
+  color: #17171a;
+}
+
+html[data-game="paper-racing"] .modal-head {
+  background: #141417;
+  color: #fff;
+  border-bottom: 4px solid #e63946;
+}
+
+html[data-game="paper-racing"] .modal-title { font-family: var(--pr-hud); font-weight: 400; font-style: italic; color: #fff; }
+
+html[data-game="paper-racing"] .modal-close { background: #26262c; border-color: #55555f; color: #fff; }
+
+html[data-game="paper-racing"] .turn-banner {
+  background: #141417;
+  border: 0;
+  border-bottom: 5px solid var(--ink);
+  border-radius: 4px;
+  color: #ffd60a;
+  font-family: var(--pr-hud);
+  font-style: italic;
+  letter-spacing: .04em;
+}
+
+html[data-game="paper-racing"] .curtain-card { background: #fff; border: 2px solid #141417; border-radius: 8px; padding: 18px; }
+
+/* Game page and lobby */
+html[data-game="paper-racing"] .gamepage-body .panel,
+html[data-game="paper-racing"] .lobby .panel {
+  background: #fff;
+  border: 2px solid #141417;
+  border-radius: 8px;
+}
+
+html[data-game="paper-racing"] .gamepage-body .sub,
+html[data-game="paper-racing"] .lobby .sub { font-family: var(--pr-hud); color: #17171a; }
+
+html[data-game="paper-racing"] .lobby h2 { font-family: var(--pr-hud); font-weight: 400; font-style: italic; }
+
+html[data-game="paper-racing"] .lobby .slot { background: #fff; border-radius: 4px; }
+
+html[data-game="paper-racing"] .seg.on { border-color: #141417; background: #141417; color: #fff; }
+
+html[data-game="paper-racing"] .seg.on .seg-sub { color: #ffd60a; }
+
+html[data-game="paper-racing"] .pr-hero { width: 180px; max-width: 100%; flex: none; }
+
+html[data-game="paper-racing"] .pr-preview { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 0 0 6px; }
+
+html[data-game="paper-racing"] .pr-preview canvas { border: 2px solid #141417; border-radius: 4px; max-width: 100%; height: auto !important; }
+
+html[data-game="paper-racing"] .pr-preview figcaption { font: .75rem var(--pr-mono); color: var(--dim); }
+
+@media (max-width: 480px) {
+  html[data-game="paper-racing"] .strip .chip { min-height: 24px; font-size: .85rem; gap: 5px; }
+
+  html[data-game="paper-racing"] .strip .chip::before { min-width: 18px; border-left-width: 5px; }
+
+  html[data-game="paper-racing"] .strip .chip .chip-name { max-width: 8ch; }
+}
+
+html[data-game="paper-racing"] .big-sub { opacity: .95; font-family: var(--pr-mono); }

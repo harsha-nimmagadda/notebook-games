@@ -3,6 +3,8 @@ import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/racing-sans-one/400.css';
 import './theme.css';
 import { svgPenLine } from '../../paper/pen';
+import { miniTrack } from './art';
+import { drawCar } from './cars';
 import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';
 import type { GameDef } from '../types';
@@ -17,7 +19,7 @@ import {
   type PRState,
   type PRView,
 } from './engine';
-import { TRACK_IDS, TRACK_META } from './tracks';
+import { getTrack, TRACK_IDS, TRACK_META, type TrackId } from './tracks';
 import { createUI } from './ui';
 
 const icon = `
@@ -36,6 +38,60 @@ const icon = `
 `;
 
 const crashText = (c: number) => (c === 0 ? 'crash = out' : `crash = -${c} turn${c > 1 ? 's' : ''}`);
+
+/** Title art: a chequered flag, a kerbed corner and a toy car over graph paper. */
+function renderHero(): HTMLElement {
+  const el = document.createElement('div');
+  el.className = 'pr-hero';
+  let checks = '';
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 5; c++) if ((r + c) % 2 === 0) checks += `<rect x="${112 + c * 10}" y="${14 + r * 10}" width="10" height="10"/>`;
+  }
+  el.innerHTML = `<svg viewBox="0 0 180 130" width="100%" role="img" aria-label="Paper Racing">
+    <rect x="1" y="1" width="178" height="128" rx="6" fill="#fbfbf6" stroke="#141417" stroke-width="2"/>
+    <path d="M15 1V129M45 1V129M75 1V129M105 1V129M135 1V129M165 1V129M1 20H179M1 50H179M1 80H179M1 110H179" stroke="#3c6ebe" stroke-opacity=".25"/>
+    <path d="M-4 104 H92 C138 104 152 84 152 50" fill="none" stroke="#d6d4cd" stroke-width="36"/>
+    <path d="M-4 86 H92 C124 86 134 76 134 50 M-4 122 H92 C150 122 170 96 170 50" fill="none" stroke="#1f1f1f" stroke-width="3" stroke-linecap="round"/>
+    <path d="M92 89 C124 89 137 76 137 52" fill="none" stroke="#fff" stroke-width="6"/>
+    <path d="M92 89 C124 89 137 76 137 52" fill="none" stroke="#e63946" stroke-width="6" stroke-dasharray="7 7"/>
+    <path d="M8 104 H66" stroke="#1d4ed8" stroke-width="3" stroke-dasharray="2 8" stroke-linecap="round"/>
+    <rect x="112" y="14" width="50" height="30" fill="#fff" stroke="#1f1f1f" stroke-width="1.5"/>
+    <g fill="#1f1f1f">${checks}</g>
+    <path d="M112 12V66" stroke="#1f1f1f" stroke-width="3" stroke-linecap="round"/>
+    <g transform="translate(92 104)"><rect x="-19" y="-13" width="9" height="26" rx="2" fill="#1b1b1b"/><rect x="10" y="-13" width="9" height="26" rx="2" fill="#1b1b1b"/>
+      <rect x="-23" y="-10" width="46" height="20" rx="9" fill="#d32f2f" stroke="#141417" stroke-width="1.6"/><rect x="-23" y="-2.5" width="46" height="5" fill="#fff"/>
+      <circle r="6.5" fill="#fff" stroke="#141417"/><text y="3.2" text-anchor="middle" font-size="9" font-weight="700" fill="#141417">1</text></g>
+    <text x="10" y="30" font-family="'Racing Sans One','Arial Black',sans-serif" font-size="25" fill="#141417">Paper</text>
+    <text x="10" y="57" font-family="'Racing Sans One','Arial Black',sans-serif" font-size="25" fill="#c1121f">Racing</text>
+  </svg>`;
+  return el;
+}
+
+/** Picture of the chosen circuit for the settings form. */
+function trackPreview(): { el: HTMLElement; show(id: TrackId): void } {
+  const el = document.createElement('figure');
+  el.className = 'pr-preview';
+  const caption = document.createElement('figcaption');
+  return {
+    el,
+    show(id) {
+      const track = getTrack(id, 7);
+      const { canvas, g, scale } = miniTrack(track, 240, 170);
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', `${TRACK_META[id].name} circuit`);
+      const start = track.startPoints[0]!;
+      if (g) {
+        // Back to device pixels, then mark the start with a car.
+        const m = g.getTransform();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        const p = m.transformPoint({ x: start.x, y: start.y });
+        drawCar(g, 1, p.x, p.y, 0, scale * 2.4);
+      }
+      caption.textContent = id === 'random' ? 'Example: a new loop every race' : `${TRACK_META[id].name} circuit`;
+      el.replaceChildren(canvas, caption);
+    },
+  };
+}
 
 const game: GameDef<PRState, PRAction, PRView, PRSettings> = {
   id: 'paper-racing',
@@ -58,6 +114,8 @@ const game: GameDef<PRState, PRAction, PRView, PRSettings> = {
     parse: parseSettings,
     summary: (s) => `${TRACK_META[s.track].name} · ${s.laps} lap${s.laps > 1 ? 's' : ''} · ${crashText(s.crashTurns)}`,
     form(get, set, disabled) {
+      const preview = trackPreview();
+      preview.show(get().track);
       return h(
         'div',
         { class: 'settings-form' },
@@ -65,9 +123,13 @@ const game: GameDef<PRState, PRAction, PRView, PRSettings> = {
           'Track',
           TRACK_IDS.map((id) => ({ value: id, text: TRACK_META[id].name, sub: TRACK_META[id].sub })),
           () => get().track,
-          (track) => set({ ...get(), track }),
+          (track) => {
+            set({ ...get(), track });
+            preview.show(track);
+          },
           { disabled },
         ),
+        preview.el,
         segmented(
           'Laps',
           LAPS_OPTIONS.map((n) => ({ value: n, text: `${n} ${n === 1 ? 'Lap' : 'Laps'}` })),
@@ -87,6 +149,7 @@ const game: GameDef<PRState, PRAction, PRView, PRSettings> = {
   },
   engine,
   createUI,
+  renderHero,
 };
 
 export default game;

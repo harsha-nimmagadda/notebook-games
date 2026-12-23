@@ -354,16 +354,28 @@ export function parseView(x: unknown): PRView | null {
   };
 }
 
-function summary(v: PRView): ViewSummary {
+export const ordinal = (n: number): string => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+
+/** Seats in race order: finishers by distance past the line, then by distance still to drive, then retired cars. */
+export function standings(v: Pick<PRView, 'track' | 'trackSeed' | 'cars' | 'laps'>): Seat[] {
   const track = trackFor(v);
-  const totalDist = Math.max(1, v.laps * (track.lapLength ?? 40));
-  const scores = v.cars.map((c) => {
-    if (c.out) return 'OUT';
-    if (c.finished) return '🏁';
-    if (c.skipTurns > 0) return `⏸${c.skipTurns}`;
+  const rank = v.cars.map((c) => {
+    if (c.finished) return -1000 - c.finishDist;
     const rem = trackDistanceToFinish(track, c.pos, c.cp, c.lapsDone, v.laps);
-    const pct = Math.max(0, Math.min(99, Math.round((1 - rem / totalDist) * 100)));
-    return `${pct}%`;
+    return c.out ? 1e6 + rem : rem;
+  });
+  return v.cars.map((_, i) => i).sort((a, b) => rank[a]! - rank[b]! || a - b);
+}
+
+function summary(v: PRView): ViewSummary {
+  const order = standings(v);
+  // Timing tower: position, then lap (or why the car is stopped).
+  const scores = v.cars.map((c, i) => {
+    if (c.out) return 'OUT';
+    const place = ordinal(order.indexOf(i) + 1);
+    if (c.finished) return `${place} 🏁`;
+    if (c.skipTurns > 0) return `${place} PIT ${c.skipTurns}`;
+    return `${place} L${Math.min(v.laps, c.lapsDone + 1)}/${v.laps}`;
   });
 
   if (v.winners !== null) {
