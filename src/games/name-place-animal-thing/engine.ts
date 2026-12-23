@@ -119,6 +119,8 @@ export interface NPATState {
   roundScores: number[];
   totalScores: number[];
   ready: boolean[];
+  /** Unique answers per seat over all finished rounds (for the report card). */
+  uniques: number[];
   activeChallenge: ActiveChallenge | null;
   challengeSeq: number;
 
@@ -160,6 +162,8 @@ export interface NPATView {
   // During 'review' or 'gameover': all seats' answers are populated.
   answers: (Record<CategoryId, string> | null)[];
   decisions: Record<CategoryId, AnswerDecision>[] | null;
+  /** Unique answers per seat over all finished rounds. Optional: absent from older hosts. */
+  uniques?: number[];
 }
 
 export type NPATAction =
@@ -294,9 +298,14 @@ export function startNextRoundOrEnd(s: NPATState, now: number): NPATState {
   // Commit round scores to total scores
   const totalScores = s.totalScores.map((prev, i) => prev + (s.roundScores[i] ?? 0));
 
+  const uniques = s.uniques.map(
+    (prev, i) => prev + s.categories.filter((c) => s.decisions[i]?.[c]?.valid && s.decisions[i]?.[c]?.score === 10).length,
+  );
+
   if (s.round + 1 >= s.totalRounds) {
     return {
       ...s,
+      uniques,
       phase: 'gameover',
       totalScores,
       reviewTimerMs: 0,
@@ -309,6 +318,7 @@ export function startNextRoundOrEnd(s: NPATState, now: number): NPATState {
 
   return {
     ...s,
+    uniques,
     round: s.round + 1,
     letter,
     usedLetters,
@@ -365,6 +375,7 @@ export function init(players: PlayerInfo[], settings: NPATSettings, seed: number
     roundScores: new Array<number>(n).fill(0),
     totalScores: new Array<number>(n).fill(0),
     ready: new Array<boolean>(n).fill(false),
+    uniques: new Array<number>(n).fill(0),
     activeChallenge: null,
     challengeSeq: 0,
     botPlans: {} as any,
@@ -667,6 +678,7 @@ export function view(s: NPATState, seat: Seat | null): NPATView {
     activeChallenge,
     answers,
     decisions: s.phase === 'writing' ? null : s.decisions.map((d) => ({ ...d })),
+    uniques: s.uniques.slice(),
   };
 }
 
@@ -804,6 +816,7 @@ export function parseView(x: unknown): NPATView | null {
     activeChallenge,
     answers,
     decisions,
+    ...(isIntArray(x.uniques, n, 0, 1000) ? { uniques: x.uniques } : {}),
   };
 }
 
