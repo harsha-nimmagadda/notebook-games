@@ -1,3 +1,9 @@
+import '@fontsource/special-elite/400.css';
+import '@fontsource/kalam/400.css';
+import '@fontsource/kalam/700.css';
+import '@fontsource/permanent-marker/400.css';
+import './theme.css';
+import { renderHero } from './hero';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';
 import { segmented, toggle } from '../../ui/widgets';
@@ -103,6 +109,7 @@ const game: GameDef<NPATState, NPATAction, NPATView, NPATSettings> = {
   },
   engine,
   createUI,
+  renderHero,
 };
 
 export default game;

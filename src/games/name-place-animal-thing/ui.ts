@@ -1,252 +1,17 @@
-import { HAND_FONT, penColor, PENCIL } from '../../paper/pen';
+import { penColor } from './inks';
 import { clear, h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
 import { CATEGORY_LABELS } from './dictionary';
 import { MAX_ANSWER_LEN, type NPATAction, type NPATSettings, type NPATView } from './engine';
 
-const STYLE_ID = 'npat-game-styles';
-
-function ensureStyles(): void {
-  if (document.getElementById(STYLE_ID)) return;
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-    .npat-container {
-      display: flex;
-      flex-direction: column;
-      width: 100%;
-      height: 100%;
-      padding: 12px;
-      box-sizing: border-box;
-      font-family: ${HAND_FONT};
-      color: ${PENCIL};
-      overflow-y: auto;
-      gap: 12px;
-    }
-    .npat-header-bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      padding: 10px 14px;
-      background: #faf8f2;
-      border: 1px solid #e0ded4;
-      border-radius: 8px;
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-    }
-    .npat-letter-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 1.25rem;
-      font-weight: bold;
-    }
-    .npat-letter-stamp {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 46px;
-      height: 46px;
-      border-radius: 6px;
-      border: 2.5px solid #d32f2f;
-      color: #d32f2f;
-      font-size: 2rem;
-      font-weight: bold;
-      background: rgba(211, 47, 47, 0.08);
-      transform: rotate(-2deg);
-    }
-    .npat-timer-pill {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 1.15rem;
-      padding: 4px 10px;
-      border-radius: 16px;
-      background: rgba(59, 59, 59, 0.08);
-    }
-    .npat-timer-pill.urgent {
-      background: rgba(211, 47, 47, 0.15);
-      color: #d32f2f;
-      font-weight: bold;
-      animation: npat-pulse 1s infinite alternate;
-    }
-    @keyframes npat-pulse {
-      0% { transform: scale(1); }
-      100% { transform: scale(1.04); }
-    }
-    .npat-sheet {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      background: #fffefb;
-      border: 1px solid #e2ded5;
-      border-radius: 8px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-      padding: 14px;
-      overflow-x: auto;
-      gap: 14px;
-    }
-    .npat-table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    .npat-table th {
-      padding: 8px 10px;
-      text-align: left;
-      border-bottom: 2px solid ${PENCIL};
-      font-size: 1.2rem;
-      color: ${PENCIL};
-    }
-    .npat-table td {
-      padding: 10px;
-      border-bottom: 1px solid rgba(80, 130, 200, 0.3);
-      font-size: 1.25rem;
-      vertical-align: middle;
-    }
-    .npat-input {
-      width: 100%;
-      font-family: ${HAND_FONT};
-      font-size: 1.3rem;
-      border: none;
-      border-bottom: 1.5px solid rgba(59, 59, 59, 0.35);
-      background: transparent;
-      outline: none;
-      padding: 4px 2px;
-      box-sizing: border-box;
-      transition: border-bottom-color 0.15s ease;
-    }
-    .npat-input:focus {
-      border-bottom-color: currentColor;
-    }
-    .npat-actions-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-top: 8px;
-      flex-wrap: wrap;
-    }
-    .npat-btn {
-      font-family: ${HAND_FONT};
-      font-size: 1.25rem;
-      font-weight: bold;
-      padding: 8px 18px;
-      border-radius: 8px;
-      border: 2px solid currentColor;
-      background: transparent;
-      cursor: pointer;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      transition: transform 0.1s ease, background-color 0.15s ease;
-    }
-    .npat-btn:active {
-      transform: scale(0.96);
-    }
-    .npat-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-      transform: none;
-    }
-    .npat-btn-stop {
-      font-size: 1.45rem;
-      padding: 10px 24px;
-      border-color: #d32f2f;
-      color: #d32f2f;
-      background: rgba(211, 47, 47, 0.08);
-    }
-    .npat-btn-stop:not(:disabled):hover {
-      background: #d32f2f;
-      color: #ffffff;
-    }
-    .npat-btn-ready {
-      border-color: #15803d;
-      color: #15803d;
-      background: rgba(21, 128, 61, 0.08);
-    }
-    .npat-btn-ready:hover {
-      background: #15803d;
-      color: #ffffff;
-    }
-    .npat-badge-tag {
-      font-size: 0.85rem;
-      padding: 2px 6px;
-      border-radius: 4px;
-      border: 1px solid rgba(59, 59, 59, 0.3);
-      color: rgba(59, 59, 59, 0.7);
-      margin-left: 6px;
-      vertical-align: middle;
-    }
-    .npat-challenge-btn {
-      font-family: ${HAND_FONT};
-      font-size: 0.95rem;
-      padding: 2px 8px;
-      border: 1px solid currentColor;
-      border-radius: 4px;
-      background: transparent;
-      cursor: pointer;
-      margin-left: 6px;
-    }
-    .npat-challenge-btn:hover {
-      background: rgba(211, 47, 47, 0.12);
-    }
-    .npat-cell-invalid {
-      text-decoration: line-through;
-      opacity: 0.55;
-    }
-    .npat-pts-bubble {
-      display: inline-block;
-      font-size: 0.9rem;
-      font-weight: bold;
-      padding: 1px 6px;
-      border-radius: 10px;
-      background: rgba(21, 128, 61, 0.14);
-      color: #15803d;
-      margin-left: 6px;
-    }
-    .npat-pts-zero {
-      background: rgba(211, 47, 47, 0.12);
-      color: #d32f2f;
-    }
-    .npat-active-challenge-card {
-      padding: 14px;
-      border-radius: 8px;
-      border: 2px dashed #ea580c;
-      background: #fff7ed;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .npat-vote-btn-group {
-      display: flex;
-      gap: 12px;
-      margin-top: 6px;
-    }
-    .npat-progress-bar-bg {
-      width: 100%;
-      height: 6px;
-      background: rgba(59, 59, 59, 0.15);
-      border-radius: 3px;
-      overflow: hidden;
-      margin-top: 4px;
-    }
-    .npat-progress-bar-fill {
-      height: 100%;
-      background: #1d4ed8;
-      border-radius: 3px;
-      transition: width 0.2s linear;
-    }
-    .npat-progress-bar-fill.danger {
-      background: #d32f2f;
-    }
-  `;
-  document.head.append(style);
-}
+const CLIP = `<svg viewBox="0 0 160 46" width="160" height="46" aria-hidden="true">
+  <rect x="62" y="2" width="36" height="24" rx="12" fill="none" stroke="#6f7680" stroke-width="5"/>
+  <path d="M22 18h116l12 24H10z" fill="#b9c0c9" stroke="#50565f" stroke-width="2"/>
+  <path d="M24 22h112" stroke="#eef1f5" stroke-width="3"/>
+  <circle cx="34" cy="33" r="3.5" fill="#50565f"/><circle cx="126" cy="33" r="3.5" fill="#50565f"/>
+</svg>`;
 
 export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView> {
-  ensureStyles();
-
   let view: NPATView | null = null;
   let viewer: Seat | null = null;
   let canAct = false;
@@ -271,7 +36,11 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
   let animRaf = 0;
 
   const container = h('div', { class: 'npat-container' });
-  ctx.mount.replaceChildren(container);
+  // Persistent skeleton: desk > clipboard > sheet. Only the sheet's contents are ever re-rendered.
+  const clip = h('div', { class: 'npat-clip' });
+  clip.innerHTML = CLIP;
+  const desk = h('div', { class: 'npat-desk' }, h('div', { class: 'npat-board' }, clip, container));
+  ctx.mount.replaceChildren(desk);
 
   const sendDraft = () => {
     if (!canAct || viewer === null) return;
@@ -829,7 +598,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     draftTimeout = null;
     if (animRaf) cancelAnimationFrame(animRaf);
     clear(container);
-    container.remove();
+    desk.remove();
   };
 
   return { update, destroy };
