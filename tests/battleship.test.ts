@@ -4,6 +4,7 @@ import { easyShot, hardShot } from '../src/games/battleship/bot';
 import {
   canPlaceShip,
   countShipsAfloat,
+  engine,
   generateRandomFleet,
   getShipCells,
   getSunkShips,
@@ -13,6 +14,8 @@ import {
   type PlacedShip,
   type PlayerFleetState,
 } from '../src/games/battleship/engine';
+import { rotateAround } from '../src/games/battleship/place';
+import { report } from '../src/games/battleship/results';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { MatchRunner } from '../src/shell/runner';
@@ -454,5 +457,37 @@ describe('battleship review regressions', () => {
     const s2 = game.engine.apply(s, 0, { type: 'shoot', target: 1, row: 0, col: 0 }, 0)!;
     expect(JSON.stringify(s)).toBe(before);
     expect(s2).not.toBe(s);
+  });
+});
+
+describe('battleship tap-to-rotate', () => {
+  const ship: PlacedShip = { id: 0, name: 'Carrier', size: 5, row: 9, col: 0, horizontal: true };
+
+  it('rotates around the tapped cell and nudges back into bounds', () => {
+    const r = rotateAround(ship, 9, 2, [ship], 10, false)!;
+    expect(r.horizontal).toBe(false);
+    expect(r.col).toBe(2);
+    expect(r.row).toBe(5);
+  });
+
+  it('keeps clear of other ships, or gives up', () => {
+    const wall: PlacedShip = { id: 1, name: 'Battleship', size: 4, row: 7, col: 1, horizontal: true };
+    const r = rotateAround(ship, 9, 2, [ship, wall], 10, true);
+    if (r) expect(canPlaceShip(r, [wall], 10, true)).toBe(true);
+    expect(rotateAround(ship, 9, 2, [ship, wall], 10, true, 0)).toBeNull();
+  });
+});
+
+describe('battleship after-action report', () => {
+  it('counts shots, hits and losses per player from the final view', () => {
+    let s = init(makePlayers(2), parseSettings({}), 3, 0);
+    const fleet = generateRandomFleet(10, false, makeRng(5));
+    s = engine.apply(s, 0, { type: 'ready', fleet }, 0)!;
+    s = engine.apply(s, 1, { type: 'ready', fleet }, 0)!;
+    const c = getShipCells(fleet[4]!)[0]!;
+    s = engine.apply(s, 0, { type: 'shoot', target: 1, row: c.row, col: c.col }, 0)!;
+    const [a, b] = report(engine.view(s, null).allFleets!);
+    expect(a).toMatchObject({ shots: 1, hits: 1, lost: 0 });
+    expect(b).toMatchObject({ shots: 0, hits: 0, lost: 0 });
   });
 });
