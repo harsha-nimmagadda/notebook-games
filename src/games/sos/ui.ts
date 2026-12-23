@@ -24,8 +24,9 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   let hoverR = -1;
   let hoverC = -1;
   let selectedLetter: SOSLetter = 'S';
+  let press: { id: number; r: number; c: number; active: boolean } | null = null;
 
-  /** Local time each cell / line appeared (for pen animation). */
+  /** Local time each cell / line appeared (for stamp animation). */
   const cellAt = new Map<number, number>();
   const lineAt = new Map<string, number>();
 
@@ -36,64 +37,111 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   const wrap = document.createElement('div');
   wrap.className = 'sos-wrap';
   wrap.style.cssText =
-    'flex:1;min-height:0;min-width:0;display:flex;align-items:center;position:relative;width:100%;height:100%;user-select:none;';
-  // Portrait: toolbar above the board. Landscape: toolbar in a column beside it so the board keeps the full height.
+    'flex:1;min-height:0;min-width:0;display:flex;align-items:stretch;position:relative;width:100%;height:100%;user-select:none;';
+
+  // Portrait: stamp picker at bottom; Landscape: stamp picker on the right side near the thumb.
   const styleEl = document.createElement('style');
   styleEl.textContent =
-    '.sos-wrap{flex-direction:column}.sos-toolbar{flex:none}' +
-    '@media (orientation:landscape){.sos-wrap{flex-direction:row}.sos-toolbar{flex-direction:column!important;padding:8px!important}.sos-toolbar span{display:none}}';
+    '.sos-wrap{flex-direction:column}' +
+    '.sos-picker{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 12px calc(8px + env(safe-area-inset-bottom));z-index:2;touch-action:none}' +
+    '.sos-stamp{position:relative;width:72px;height:62px;padding:0;border:0;border-radius:12px;background:transparent;cursor:pointer;touch-action:none;transition:transform .14s ease,filter .14s ease,opacity .14s ease;display:inline-flex;align-items:center;justify-content:center;color:var(--ink,#1d4ed8);opacity:.78;transform:translateY(2px) scale(.96);filter:drop-shadow(0 2px 3px rgba(45,32,16,.28))}' +
+    '.sos-stamp[aria-pressed="true"]{opacity:1;transform:translateY(-6px) scale(1.06);filter:drop-shadow(0 7px 9px rgba(45,32,16,.42))}' +
+    '.sos-stamp:focus-visible{outline:3px solid var(--ink,#1d4ed8);outline-offset:3px}' +
+    '.sos-stamp svg{width:100%;height:100%;display:block;pointer-events:none}' +
+    '.sos-stamp .stamp-pad{fill:#51453c;transition:fill .14s ease}' +
+    '.sos-stamp .stamp-glyph{fill:#efe8d8;transition:fill .14s ease}' +
+    '.sos-stamp[aria-pressed="true"] .stamp-pad{fill:var(--ink,#1d4ed8)}' +
+    '.sos-stamp[aria-pressed="true"] .stamp-glyph{fill:#fffdf7}' +
+    '.sos-stamp .stamp-ring{stroke:rgba(255,253,247,.35);fill:none;stroke-width:1.4}' +
+    '.sos-stamp[aria-pressed="true"] .stamp-ring{stroke:rgba(255,253,247,.82)}' +
+    '@media (orientation:landscape){' +
+    '.sos-wrap{flex-direction:row}' +
+    '.sos-picker{flex-direction:column;padding:10px 10px 10px 4px;gap:14px}' +
+    '.sos-stamp[aria-pressed="true"]{transform:translateX(-5px) scale(1.06)}' +
+    '}';
   wrap.append(styleEl);
+  ctx.mount.append(wrap);
 
-  // S / O selector bar
-  const toolbar = document.createElement('div');
-  toolbar.className = 'sos-toolbar';
-  toolbar.style.cssText =
-    'display:flex;align-items:center;justify-content:center;gap:12px;padding:6px 12px;z-index:2;';
-
-  const label = document.createElement('span');
-  label.style.cssText = "font-family:'Patrick Hand',cursive;font-size:18px;color:#3b3b3b;";
-  label.textContent = 'Write:';
-
-  const btnS = document.createElement('button');
-  btnS.type = 'button';
-  btnS.className = 'sos-btn-s';
-  btnS.textContent = 'S';
-
-  const btnO = document.createElement('button');
-  btnO.type = 'button';
-  btnO.className = 'sos-btn-o';
-  btnO.textContent = 'O';
-
-  const updateButtons = () => {
-    const activeColor = viewer !== null ? penColor(viewer) : '#1d4ed8';
-    const activeBg = viewer !== null ? penSoft(viewer) : 'rgba(29, 78, 216, 0.18)';
-
-    const baseStyle =
-      "width:56px;height:48px;touch-action:manipulation;font-family:'Patrick Hand',cursive;font-size:26px;font-weight:bold;border-radius:8px;cursor:pointer;transition:all 0.15s ease;display:inline-flex;align-items:center;justify-content:center;";
-
-    if (selectedLetter === 'S') {
-      btnS.style.cssText = `${baseStyle}border:2.5px solid ${activeColor};background:${activeBg};color:${activeColor};box-shadow:0 1px 4px rgba(0,0,0,0.12);transform:scale(1.05);`;
-      btnO.style.cssText = `${baseStyle}border:1.5px solid #bbb;background:transparent;color:#666;opacity:0.75;`;
-    } else {
-      btnS.style.cssText = `${baseStyle}border:1.5px solid #bbb;background:transparent;color:#666;opacity:0.75;`;
-      btnO.style.cssText = `${baseStyle}border:2.5px solid ${activeColor};background:${activeBg};color:${activeColor};box-shadow:0 1px 4px rgba(0,0,0,0.12);transform:scale(1.05);`;
-    }
+  const makeStampButton = (letter: SOSLetter): HTMLButtonElement => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `sos-stamp sos-stamp-${letter.toLowerCase()}`;
+    btn.setAttribute('aria-label', `Stamp ${letter}`);
+    btn.setAttribute('aria-pressed', letter === selectedLetter ? 'true' : 'false');
+    btn.innerHTML = `<svg viewBox="0 0 76 66" aria-hidden="true">
+      <defs>
+        <linearGradient id="wood-${letter}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#6b442b"/>
+          <stop offset="35%" stop-color="#9e6b47"/>
+          <stop offset="70%" stop-color="#7c4f32"/>
+          <stop offset="100%" stop-color="#53321e"/>
+        </linearGradient>
+      </defs>
+      <!-- Turned wooden handle -->
+      <path d="M27 7 C27 2.5 49 2.5 49 7 C49 11 45 14 44 19 L44 26 L32 26 L32 19 C31 14 27 11 27 7 Z" fill="url(#wood-${letter})" stroke="#3f2414" stroke-width="1.4"/>
+      <ellipse cx="38" cy="7" rx="6" ry="2.2" fill="rgba(255,235,210,0.28)"/>
+      <!-- Wooden block base -->
+      <rect x="12" y="25" width="52" height="10" rx="3" fill="#835436" stroke="#3f2414" stroke-width="1.4"/>
+      <!-- Rubber cushion -->
+      <rect x="14" y="34" width="48" height="4" rx="1" fill="#3a302a"/>
+      <!-- Inked stamp face -->
+      <rect class="stamp-pad" x="10" y="38" width="56" height="24" rx="5" stroke="#222226" stroke-width="1.6"/>
+      <rect class="stamp-ring" x="14" y="41" width="48" height="18" rx="3"/>
+      <text class="stamp-glyph" x="38" y="54.5" text-anchor="middle" font-family='"American Typewriter","Rockwell","Courier New",monospace' font-weight="900" font-size="18">${letter}</text>
+    </svg>`;
+    return btn;
   };
 
-  btnS.addEventListener('click', () => {
-    selectedLetter = 'S';
-    updateButtons();
-    pc.redraw();
-  });
-  btnO.addEventListener('click', () => {
-    selectedLetter = 'O';
-    updateButtons();
-    pc.redraw();
-  });
+  const picker = document.createElement('div');
+  picker.className = 'sos-picker';
+  picker.setAttribute('role', 'group');
+  picker.setAttribute('aria-label', 'Choose rubber stamp');
+  const btnS = makeStampButton('S');
+  const btnO = makeStampButton('O');
+  picker.append(btnS, btnO);
 
-  toolbar.append(label, btnS, btnO);
-  wrap.append(toolbar);
-  ctx.mount.append(wrap);
+  const updateButtons = () => {
+    const activeColor = viewer !== null ? penColor(viewer) : penColor(view?.turn ?? 0);
+    picker.style.setProperty('--ink', activeColor);
+    btnS.setAttribute('aria-pressed', selectedLetter === 'S' ? 'true' : 'false');
+    btnO.setAttribute('aria-pressed', selectedLetter === 'O' ? 'true' : 'false');
+  };
+
+  const selectLetter = (letter: SOSLetter) => {
+    if (selectedLetter === letter) return;
+    selectedLetter = letter;
+    updateButtons();
+    pc.redraw();
+  };
+
+  btnS.addEventListener('click', () => selectLetter('S'));
+  btnO.addEventListener('click', () => selectLetter('O'));
+
+  // Swipe across the stamp picker to switch between S and O
+  let pickerSwipe: { id: number; startX: number; startY: number } | null = null;
+  const pickAtPoint = (clientX: number, clientY: number): SOSLetter | null => {
+    const rs = btnS.getBoundingClientRect();
+    const ro = btnO.getBoundingClientRect();
+    const ds = Math.hypot(clientX - (rs.left + rs.width / 2), clientY - (rs.top + rs.height / 2));
+    const do_ = Math.hypot(clientX - (ro.left + ro.width / 2), clientY - (ro.top + ro.height / 2));
+    return ds <= do_ ? 'S' : 'O';
+  };
+  picker.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pickerSwipe = { id: e.pointerId, startX: e.clientX, startY: e.clientY };
+  });
+  picker.addEventListener('pointermove', (e) => {
+    if (!pickerSwipe || e.pointerId !== pickerSwipe.id) return;
+    if (Math.hypot(e.clientX - pickerSwipe.startX, e.clientY - pickerSwipe.startY) < 10) return;
+    const target = pickAtPoint(e.clientX, e.clientY);
+    if (target) selectLetter(target);
+  });
+  const endPickerSwipe = (e: PointerEvent) => {
+    if (pickerSwipe && e.pointerId === pickerSwipe.id) pickerSwipe = null;
+  };
+  picker.addEventListener('pointerup', endPickerSwipe);
+  picker.addEventListener('pointercancel', endPickerSwipe);
+
   updateButtons();
 
   /** Board geometry for the current canvas size. */
@@ -170,15 +218,23 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
     if (!v) return;
     const { cell, ox, oy, boardW, boardH } = layout(w, h, v);
 
-    // Hover highlight & letter preview
-    if (canAct && viewer !== null && hoverR >= 0 && hoverC >= 0) {
-      const idx = cellIndex(v.size, hoverR, hoverC);
+    // Active press ghost OR mouse hover preview
+    const previewR = press?.active ? press.r : hoverR;
+    const previewC = press?.active ? press.c : hoverC;
+    if (canAct && viewer !== null && previewR >= 0 && previewC >= 0) {
+      const idx = cellIndex(v.size, previewR, previewC);
       if (v.grid[idx] === '') {
-        const hx = ox + hoverC * cell;
-        const hy = oy + hoverR * cell;
+        const hx = ox + previewC * cell;
+        const hy = oy + previewR * cell;
         g.save();
         g.fillStyle = penSoft(viewer);
         g.fillRect(hx + 2, hy + 2, cell - 4, cell - 4);
+        if (press?.active) {
+          g.strokeStyle = penColor(viewer);
+          g.lineWidth = 1.6;
+          g.setLineDash([4, 3]);
+          g.strokeRect(hx + 2.5, hy + 2.5, cell - 5, cell - 5);
+        }
         g.restore();
 
         drawCachedStamp(g, stampCache, {
@@ -188,7 +244,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
           cy: hy + cell / 2,
           cell,
           seed: idx + 42,
-          alpha: 0.36,
+          alpha: press?.active ? 0.56 : 0.36,
         });
       }
     }
@@ -258,6 +314,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   };
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
+  wrap.append(picker);
 
   const hitCell = (px: number, py: number): { r: number; c: number } | null => {
     const v = view;
@@ -271,8 +328,22 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   };
 
   const onMove = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
     const p = pc.point(e);
+    if (press && e.pointerId === press.id) {
+      const h = canAct ? hitCell(p.x, p.y) : null;
+      const active =
+        h !== null &&
+        view !== null &&
+        h.r === press.r &&
+        h.c === press.c &&
+        view.grid[cellIndex(view.size, h.r, h.c)] === '';
+      if (active !== press.active) {
+        press.active = active;
+        pc.redraw();
+      }
+      return;
+    }
+    if (e.pointerType !== 'mouse') return;
     const h = canAct ? hitCell(p.x, p.y) : null;
     const nr = h?.r ?? -1;
     const nc = h?.c ?? -1;
@@ -286,40 +357,75 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   };
 
   const onLeave = () => {
+    if (press) return;
     hoverR = -1;
     hoverC = -1;
     pc.redraw();
   };
 
   const onDown = (e: PointerEvent) => {
-    if (!canAct || !view) return;
+    if (!canAct || !view || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const p = pc.point(e);
     const h = hitCell(p.x, p.y);
     if (!h) return;
     const idx = cellIndex(view.size, h.r, h.c);
     if (view.grid[idx] !== '') return;
 
+    press = { id: e.pointerId, r: h.r, c: h.c, active: true };
     hoverR = -1;
     hoverC = -1;
-    ctx.act({ row: h.r, col: h.c, letter: selectedLetter });
+    try {
+      pc.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    pc.redraw();
+  };
+
+  const onUp = (e: PointerEvent) => {
+    if (!press || e.pointerId !== press.id) return;
+    const p = pc.point(e);
+    const h = canAct ? hitCell(p.x, p.y) : null;
+    const valid =
+      canAct &&
+      view !== null &&
+      press.active &&
+      h !== null &&
+      h.r === press.r &&
+      h.c === press.c &&
+      view.grid[cellIndex(view.size, press.r, press.c)] === '';
+    const target = { r: press.r, c: press.c };
+    press = null;
+    hoverR = -1;
+    hoverC = -1;
+    pc.redraw();
+    if (valid) ctx.act({ row: target.r, col: target.c, letter: selectedLetter });
+  };
+
+  const onCancel = (e: PointerEvent) => {
+    if (!press || e.pointerId !== press.id) return;
+    press = null;
+    hoverR = -1;
+    hoverC = -1;
+    pc.redraw();
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = (document.activeElement?.tagName ?? '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return;
     if (e.key === 's' || e.key === 'S') {
-      selectedLetter = 'S';
-      updateButtons();
-      pc.redraw();
+      selectLetter('S');
     } else if (e.key === 'o' || e.key === 'O' || e.key === '0') {
-      selectedLetter = 'O';
-      updateButtons();
-      pc.redraw();
+      selectLetter('O');
     }
   };
 
   pc.canvas.addEventListener('pointermove', onMove);
   pc.canvas.addEventListener('pointerleave', onLeave);
   pc.canvas.addEventListener('pointerdown', onDown);
+  pc.canvas.addEventListener('pointerup', onUp);
+  pc.canvas.addEventListener('pointercancel', onCancel);
   window.addEventListener('keydown', onKeyDown);
 
   const timerLoop = () => {
@@ -370,6 +476,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       if (!act) {
         hoverR = -1;
         hoverC = -1;
+        press = null;
       }
       const nextStaticKey = `${v.size}|${v.turnMs > 0 ? 1 : 0}`;
       if (nextStaticKey !== staticKey) {
@@ -388,6 +495,8 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerleave', onLeave);
       pc.canvas.removeEventListener('pointerdown', onDown);
+      pc.canvas.removeEventListener('pointerup', onUp);
+      pc.canvas.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown', onKeyDown);
       stampCache.clear();
       pc.destroy();
