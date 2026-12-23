@@ -187,3 +187,28 @@ html[data-game="battleship"] .bs-tab.out { color: #8aa3bf; }
 html[data-game="battleship"] .bs-tab.out .bs-tab-name { text-decoration: line-through; }
 html[data-game="battleship"] .bs-tab-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html[data-game="battleship"] .bs-tab-pips { font-size: 9px; letter-spacing: 1px; color: var(--accent); }
+html[data-game="battleship"] .bs-callout {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%) rotate(-3deg);
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 8px 18px;
+  border: 3px solid var(--danger);
+  background: rgba(4, 19, 31, .92);
+  color: #ffd5cf;
+  font: 400 clamp(1.3rem, 6.5vw, 2rem) var(--bs-stencil);
+  text-transform: uppercase;
+}
+html[data-game="battleship"] .bs-board.shake canvas { animation: bs-shake .28s linear; }
+@keyframes bs-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translate(-4px, 2px); }
+  40% { transform: translate(4px, -2px); }
+  60% { transform: translate(-3px, -1px); }
+  80% { transform: translate(2px, 1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="battleship"] .bs-board.shake canvas { animation: none; }
+}

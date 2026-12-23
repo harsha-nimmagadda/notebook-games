@@ -34,8 +34,10 @@ import {
   type OpponentView,
   type PlacedShip,
   type PlayerFleetState,
+  type ShotFeedback,
   type ShotRecord,
 } from './engine';
+import { drawBlast, drawShell, drawSplash, drawSweep } from './fx';
 import { clampShip, rotateAround } from './place';
 import { sounds } from './sounds';
 
@@ -72,6 +74,22 @@ interface Drag {
   moved: boolean;
 }
 
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** Shell flight, then the impact stays on screen for HOLD (shorter when more shots are waiting). */
+const FLIGHT = REDUCED ? 0 : 320;
+const HOLD = 620;
+const HOLD_BUSY = 360;
+const IMPACT = 500;
+const SWEEP = 900;
+
+/** One shot being played back. */
+interface Shot {
+  fb: ShotFeedback;
+  role: 'mine' | 'target';
+  t0: number;
+  landed: boolean;
+}
+
 const TOP = 36; // title + column letters above a board
 const SIDE = 16; // row numbers left of a board
 
@@ -93,8 +111,21 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   let aim: Aim | null = null;
   /** Mouse hover cell on the target board. */
   let hover: { row: number; col: number } | null = null;
-  /** Phone layout has room for the live thumbnail of the other board. */
-  let thumbShown = false;
+
+  const queue: Shot[] = [];
+  let playing: Shot | null = null;
+  let timer = 0;
+  let calloutTimer = 0;
+  let sweepAt = -1;
+  let wantSweep = false;
+  /** Per local seat: the move count it has already watched. */
+  const seen = new Map<Seat, number>();
+  /** Per local seat: hits and misses it had taken when it last fired (newer ones are ringed). */
+  const known = new Map<Seat, number>();
+
+  const shownFocus = (): Role => playing?.role ?? focus;
+  const shownOpponent = (): Seat => (playing?.role === 'target' ? playing.fb.target : activeOpponentSeat);
+  const isWide = (): boolean => pc.w >= 540 && pc.w > pc.h * 1.25;
 
   const name = (seat: Seat): string => ctx.players[seat]?.name ?? 'Opponent';
   const editable = (): boolean => !!view && view.phase === 'placement' && canAct && !!view.myFleet && !view.myFleet.ready;
@@ -132,10 +163,11 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     const full = Math.floor(Math.min(w - SIDE - 10, ht - TOP - 4));
     const s = Math.max(100, Math.min(full, Math.max(Math.min(300, full), ht - TOP - 92)));
     const y = TOP;
-    const big: Slot = { role: focus, b: boardAt((w - s + SIDE) / 2, y, s, n) };
+    const shown = shownFocus();
+    const big: Slot = { role: shown, b: boardAt((w - s + SIDE) / 2, y, s, n) };
     const t = Math.floor(Math.min(130, ht - y - s - 28));
     if (t < 50) return [{ ...big, b: boardAt(big.b.x, TOP + Math.max(0, (ht - TOP - s) / 2 - 2), s, n) }];
-    const other: Role = focus === 'mine' ? 'target' : 'mine';
+    const other: Role = shown === 'mine' ? 'target' : 'mine';
     return [big, { role: other, b: boardAt((w - t) / 2, y + s + 22, t, n), thumb: true }];
   };
 
@@ -150,7 +182,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   const myFleet = (): PlayerFleetState | null => view?.myFleet ?? view?.allFleets?.[lastSeat] ?? null;
   const opponent = (): OpponentView | null => {
     const list = view?.opponents.filter((o) => o.seat !== lastSeat) ?? [];
-    return list.find((o) => o.seat === activeOpponentSeat) ?? list[0] ?? null;
+    return list.find((o) => o.seat === shownOpponent()) ?? list[0] ?? null;
   };
 
   // ---- drawing ----
@@ -175,24 +207,50 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     }
   };
 
+  /** A shot that has not landed on screen yet. */
+  const inFlight = (target: Seat, row: number, col: number): boolean => {
+    const match = (s: Shot) => !s.landed && s.fb.target === target && s.fb.row === row && s.fb.col === col;
+    return (!!playing && match(playing)) || queue.some(match);
+  };
+
+  /** 0..1: how far a ship sunk by the shot on screen has broken apart. */
+  const breaking = (seat: Seat, ship: PlacedShip): number => {
+    const p = playing;
+    if (REDUCED || !p?.landed || !p.fb.sunkShipName || p.fb.target !== seat) return 1;
+    if (!getShipCells(ship).some((c) => c.row === p.fb.row && c.col === p.fb.col)) return 1;
+    return Math.max(0.01, Math.min(1, (performance.now() - p.t0 - FLIGHT) / 350));
+  };
+
   const drawMine = (g: CanvasRenderingContext2D, b: Board) => {
     const fleet = myFleet();
     if (!fleet) return;
+    const shots = fleet.shotsReceived.filter((s) => !inFlight(fleet.seat, s.row, s.col));
     for (const ship of fleet.ships) {
-      const sunk = isShipSunk(ship, fleet.shotsReceived);
-      shipOn(g, b, ship, sunk ? 'wreck' : 'blueprint', sunk ? 1 : 0);
+      const sunk = isShipSunk(ship, shots);
+      shipOn(g, b, ship, sunk ? 'wreck' : 'blueprint', sunk ? breaking(fleet.seat, ship) : 0);
     }
-    drawShots(g, b, fleet.shotsReceived);
+    drawShots(g, b, shots);
+    const since = canAct ? known.get(fleet.seat) : undefined;
+    if (since === undefined) return;
+    g.save();
+    g.strokeStyle = INK.sonar;
+    g.lineWidth = 1.5;
+    g.setLineDash([3, 3]);
+    for (const s of fleet.shotsReceived.slice(since)) {
+      g.strokeRect(b.x + s.col * b.cell + 1, b.y + s.row * b.cell + 1, b.cell - 2, b.cell - 2);
+    }
+    g.restore();
   };
 
   const drawTarget = (g: CanvasRenderingContext2D, b: Board) => {
     const opp = opponent();
     if (!opp) return;
+    const sunk = opp.sunkShips.filter((ship) => !getShipCells(ship).some((c) => inFlight(opp.seat, c.row, c.col)));
     for (const ship of view!.allFleets?.[opp.seat]?.ships ?? []) {
-      if (!opp.sunkShips.some((s) => s.id === ship.id)) shipOn(g, b, ship, 'ghost');
+      if (!sunk.some((s) => s.id === ship.id)) shipOn(g, b, ship, 'ghost');
     }
-    for (const ship of opp.sunkShips) shipOn(g, b, ship, 'wreck', 1);
-    drawShots(g, b, opp.shotsReceived);
+    for (const ship of sunk) shipOn(g, b, ship, 'wreck', breaking(opp.seat, ship));
+    drawShots(g, b, opp.shotsReceived.filter((s) => !inFlight(opp.seat, s.row, s.col)));
   };
 
   /** Where the dragged ship would land, or null when it is well off the board. */
@@ -336,11 +394,10 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     g.restore();
   };
 
-  const draw = (g: CanvasRenderingContext2D, w: number, ht: number) => {
+  const draw = (g: CanvasRenderingContext2D, w: number, ht: number, now: number) => {
     const v = view;
     if (!v) return;
     const list = slots(w, ht);
-    thumbShown = list.some((s) => s.thumb);
     for (const s of list) {
       if (v.phase === 'placement') drawPlacement(g, s.b);
       else if (s.role === 'mine') {
@@ -353,6 +410,21 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       }
     }
     const tb = slot('target');
+    if (tb && sweepAt >= 0 && now - sweepAt < SWEEP) drawSweep(g, tb, Math.max(0, now - sweepAt) / SWEEP);
+    if (playing) {
+      const board = slot(playing.role);
+      if (board) {
+        const c = centre(board, playing.fb);
+        const t = now - playing.t0;
+        if (!playing.landed) {
+          if (FLIGHT) drawShell(g, w / 2, playing.role === 'target' ? ht + 10 : -10, c.x, c.y, Math.min(1, Math.max(0, t / FLIGHT)));
+        } else if (!REDUCED) {
+          const p = Math.min(1, Math.max(0, (t - FLIGHT) / IMPACT));
+          if (playing.fb.hit) drawBlast(g, c.x, c.y, board.cell, p);
+          else drawSplash(g, c.x, c.y, board.cell, p);
+        }
+      }
+    }
     if (v.phase !== 'battle' || !canAct || !tb) return;
     const at = aim ? aim.at : hover;
     if (at) crosshair(g, tb, at, fired(at) ? INK.bad : INK.sonar);
@@ -379,7 +451,11 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       return fired(aim.at) ? `${cellName(aim.at.row, aim.at.col)}: already fired` : `Release to fire at ${cellName(aim.at.row, aim.at.col)}`;
     }
     const salvo = v.salvo && canAct ? ` · ${v.shotsRemaining} shot${v.shotsRemaining === 1 ? '' : 's'} left` : '';
-    const fb = v.lastFeedback;
+    const fb = playing?.fb ?? v.lastFeedback;
+    if (playing && !playing.landed) {
+      const p = playing.fb;
+      return p.shooter === viewer ? `Shell away · ${cellName(p.row, p.col)}` : `Incoming fire from ${name(p.shooter)}`;
+    }
     if (!fb) return (canAct ? 'Aim: hold on enemy waters' : 'Stand by') + salvo;
     const who = fb.shooter === viewer ? 'You' : name(fb.shooter);
     const at = cellName(fb.row, fb.col);
@@ -392,7 +468,8 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     const v = view;
     if (!v) return;
     msg.textContent = message();
-    msg.classList.toggle('hit', !!v.lastFeedback?.hit && v.phase !== 'placement');
+    const shown = playing ? (playing.landed ? playing.fb : null) : v.lastFeedback;
+    msg.classList.toggle('hit', !!shown?.hit && v.phase !== 'placement');
     actions.replaceChildren();
     tabs.replaceChildren();
     if (v.phase === 'placement') {
@@ -415,9 +492,8 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       actions.append(random, ready);
     } else {
       // Without room for the thumbnail a button swaps boards.
-      const wide = pc.w >= 540 && pc.w > pc.h * 1.25;
-      if (!wide && !thumbShown) {
-        actions.append(button(focus === 'target' ? 'Show my fleet' : 'Show target', () => swap()));
+      if (!isWide() && !slots(pc.w, pc.h).some((s) => s.thumb)) {
+        actions.append(button(shownFocus() === 'target' ? 'Show my fleet' : 'Show target', () => swap()));
       }
       if (v.opponents.length > 1) {
         for (const opp of v.opponents) {
@@ -426,15 +502,16 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
           const tab = h(
             'button',
             {
-              class: `bs-tab${opp.seat === activeOpponentSeat ? ' on' : ''}${opp.eliminated ? ' out' : ''}`,
+              class: `bs-tab${opp.seat === shownOpponent() ? ' on' : ''}${opp.eliminated ? ' out' : ''}`,
               attrs: {
                 type: 'button',
-                'aria-pressed': String(opp.seat === activeOpponentSeat),
+                'aria-pressed': String(opp.seat === shownOpponent()),
                 'aria-label': `Target ${name(opp.seat)}, ${opp.eliminated ? 'eliminated' : `${opp.shipsAfloat} ships afloat`}`,
               },
               on: {
                 click: () => {
                   if (aim) return;
+                  flush();
                   activeOpponentSeat = opp.seat;
                   focus = 'target';
                   sync();
@@ -453,8 +530,85 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
 
   const swap = () => {
     if (aim || drag) return;
-    focus = focus === 'target' ? 'mine' : 'target';
+    const next: Role = shownFocus() === 'target' ? 'mine' : 'target';
+    flush();
+    focus = next;
     hover = null;
+    sync();
+  };
+
+  // ---- playback ----
+  const callout = h('div', { class: 'bs-callout', attrs: { role: 'status', hidden: '' } });
+  boardBox.append(callout);
+
+  const shout = (text: string) => {
+    callout.textContent = text;
+    callout.hidden = false;
+    clearTimeout(calloutTimer);
+    calloutTimer = window.setTimeout(() => (callout.hidden = true), 1400);
+  };
+
+  const sweep = () => {
+    wantSweep = false;
+    sounds.ping();
+    if (REDUCED) return;
+    sweepAt = performance.now();
+    pc.animate(SWEEP + 50);
+  };
+
+  const land = () => {
+    const p = playing;
+    if (!p) return;
+    p.landed = true;
+    const fb = p.fb;
+    if (fb.hit) sounds.explosion();
+    else sounds.splash();
+    if (fb.hit && !REDUCED) {
+      boardBox.classList.remove('shake');
+      void boardBox.offsetWidth; // restart the CSS animation
+      boardBox.classList.add('shake');
+    }
+    if (fb.hit && fb.target === lastSeat) {
+      try {
+        navigator.vibrate?.(25);
+      } catch {
+        /* not supported */
+      }
+    }
+    if (fb.sunkShipName) shout(`${fb.sunkShipName} SUNK`);
+    sync();
+    const wait = queue.length ? HOLD_BUSY : HOLD;
+    pc.animate(wait);
+    timer = window.setTimeout(() => {
+      playing = null;
+      next();
+    }, wait);
+  };
+
+  /** Starts the next queued shot, unless a finger is down (boards must not move under it). */
+  const next = () => {
+    if (playing || aim || drag) return;
+    playing = queue.shift() ?? null;
+    if (playing) {
+      sweepAt = -1;
+      playing.t0 = performance.now();
+      sounds.cannon();
+      sync();
+      pc.animate(FLIGHT + 50);
+      timer = window.setTimeout(land, FLIGHT);
+    } else {
+      sync();
+      if (wantSweep) sweep();
+    }
+  };
+
+  /** Skips whatever is still playing: the boards jump to their final state. */
+  const flush = () => {
+    if (!playing && !queue.length) return;
+    clearTimeout(timer);
+    playing = null;
+    queue.length = 0;
+    wantSweep = false;
     sync();
   };
 
@@ -479,6 +633,13 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     const v = view;
     if (!v || drag || aim) return;
     const p = pc.point(e);
+    if (playing) {
+      const board = shownFocus();
+      const opp = shownOpponent();
+      flush();
+      // The board under the finger changed: this tap only skips.
+      if (!isWide() && (board !== shownFocus() || opp !== shownOpponent())) return;
+    }
     if (v.phase === 'placement') {
       const b = slot('mine');
       const at = b && cellAt(b, p.x, p.y);
@@ -566,7 +727,10 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       pc.redraw();
       if (at && opp && !opp.eliminated && canAct && !fired(at)) {
         hover = null;
+        known.set(lastSeat, myFleet()?.shotsReceived.length ?? 0);
         ctx.act({ type: 'shoot', target: opp.seat, row: at.row, col: at.col });
+      } else {
+        next();
       }
       return;
     }
@@ -595,6 +759,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     hover = null;
     msg.textContent = message();
     pc.redraw();
+    next();
   };
 
   const onKey = (e: KeyboardEvent) => {
@@ -635,6 +800,16 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
         hover = null;
       }
       const becameMine = act && v.phase === 'battle' && (!canAct || viewer !== who);
+      if (newMatch) {
+        seen.clear();
+        known.clear();
+      }
+      if (newMatch || (who !== null && who !== lastSeat)) {
+        clearTimeout(timer);
+        playing = null;
+        queue.length = 0;
+        sweepAt = -1;
+      }
       view = v;
       viewer = who;
       canAct = act;
@@ -653,11 +828,28 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       if (!living.some((o) => o.seat === activeOpponentSeat)) {
         activeOpponentSeat = living[0]?.seat ?? v.opponents[0]?.seat ?? -1;
       }
-      if (becameMine) focus = 'target';
+      if (becameMine) {
+        focus = 'target';
+        wantSweep = true;
+      }
+      // Play the latest shot if this seat has not watched it yet (only public facts: cell, hit, ship sunk).
+      const watched = seen.get(lastSeat);
+      seen.set(lastSeat, v.moves);
+      const fb = v.lastFeedback;
+      if (fb && v.phase !== 'placement' && watched !== undefined && v.moves > watched) {
+        const role: Role = fb.target === lastSeat ? 'mine' : 'target';
+        if (role === 'mine' || fb.shooter === lastSeat || fb.target === activeOpponentSeat) {
+          queue.push({ fb, role, t0: 0, landed: false });
+        }
+      }
+      // Don't move off a board that is about to be hit; next() syncs.
+      next();
       sync();
     },
 
     destroy() {
+      clearTimeout(timer);
+      clearTimeout(calloutTimer);
       pc.canvas.removeEventListener('pointerdown', onDown);
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerup', onUp);
