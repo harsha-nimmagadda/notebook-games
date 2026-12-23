@@ -5,17 +5,14 @@
 import { PaperCanvas } from '../../paper/canvas';
 import {
   HAND_FONT,
-  MARGIN,
   PENCIL,
-  PENCIL_LIGHT,
-  RULE,
   penColor,
   penDot,
-  penLine,
   penSoft,
   penText,
 } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
+import { deskLayout, paintDesk } from './desk';
 import type { PFAction, PFSettings, PFView } from './engine';
 import {
   MIN_POWER,
@@ -64,19 +61,10 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   /** True when the desk is drawn rotated 90 degrees (tall portrait screens), so it fills a phone. */
   let rotated = false;
   let curScale = 1;
-  /** Screen space kept free at the top / bottom for the badge and hint text. */
-  const TEXT_BAND = 26;
+  /** Screen space kept free at the top for the flick counter. */
+  const TEXT_BAND = 22;
 
-  const layout = (w: number, h: number, v: PFView) => {
-    const padWorld = 26;
-    const worldW = v.initHw * 2 + padWorld * 2;
-    const worldH = v.initHh * 2 + padWorld * 2;
-    const availH = Math.max(1, h - TEXT_BAND * 2);
-    const flat = Math.min(w / worldW, availH / worldH);
-    const turned = Math.min(w / worldH, availH / worldW);
-    const rot = turned > flat * 1.08;
-    return { scale: rot ? turned : flat, cx: w / 2, cy: h / 2, rot };
-  };
+  const layout = (w: number, h: number, v: PFView) => deskLayout(w, h, v, TEXT_BAND);
 
   const toWorld = (sx: number, sy: number, v: PFView) => {
     const { scale, cx, cy, rot } = layout(pc.w, pc.h, v);
@@ -96,15 +84,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
   let staticKey = '';
   const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
-    const v = view;
-    if (!v) return;
-    const l = layout(w, h, v);
-    g.save();
-    g.translate(l.cx, l.cy);
-    if (l.rot) g.rotate(Math.PI / 2);
-    g.scale(l.scale, l.scale);
-    drawNotebook(g, v);
-    g.restore();
+    if (view) paintDesk(g, w, h, view, layout(w, h, view));
   };
 
   const samplePose = (v: PFView, elapsed: number): { poses: ({ x: number; y: number; a: number } | null)[]; done: boolean } => {
@@ -140,112 +120,6 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       };
     });
     return { poses, done: false };
-  };
-
-  const drawNotebook = (g: CanvasRenderingContext2D, v: PFView) => {
-    const { hw, hh, initHw, initHh } = v;
-    const shrunk = hw < initHw - 1 || hh < initHh - 1;
-    const suddenDeath = v.moves >= v.suddenDeathAt;
-
-    // Ghost outline of original desk when shrunken
-    if (shrunk) {
-      g.save();
-      g.setLineDash([7, 6]);
-      g.strokeStyle = 'rgba(59, 59, 59, 0.25)';
-      g.lineWidth = 1.6;
-      g.strokeRect(-initHw, -initHh, initHw * 2, initHh * 2);
-      g.restore();
-    }
-
-    // Notebook drop shadow onto the wooden desk
-    g.save();
-    g.fillStyle = 'rgba(60, 48, 28, 0.18)';
-    g.beginPath();
-    g.roundRect(-hw + 5, -hh + 7, hw * 2, hh * 2, 5);
-    g.fill();
-
-    // Open notebook pages
-    g.fillStyle = '#fffdf6';
-    g.beginPath();
-    g.roundRect(-hw, -hh, hw * 2, hh * 2, 4);
-    g.fill();
-
-    // Clip interior rulings & spine to current notebook area
-    g.save();
-    g.beginPath();
-    g.roundRect(-hw, -hh, hw * 2, hh * 2, 4);
-    g.clip();
-
-    // Subtle spine crease shading
-    const grad = g.createLinearGradient(-16, 0, 16, 0);
-    grad.addColorStop(0, 'rgba(60,50,30,0)');
-    grad.addColorStop(0.5, 'rgba(60,50,30,0.09)');
-    grad.addColorStop(1, 'rgba(60,50,30,0)');
-    g.fillStyle = grad;
-    g.fillRect(-16, -hh, 32, hh * 2);
-
-    // Ruled horizontal lines
-    g.strokeStyle = RULE;
-    g.lineWidth = 1;
-    for (let y = -hh + 24; y < hh; y += 22) {
-      g.beginPath();
-      g.moveTo(-hw, y);
-      g.lineTo(hw, y);
-      g.stroke();
-    }
-
-    // Red margin lines (left page & right page)
-    g.strokeStyle = MARGIN;
-    g.lineWidth = 1.3;
-    const leftMargin = -hw + Math.min(36, hw * 0.22);
-    const rightMargin = Math.min(26, hw * 0.2);
-    if (leftMargin < -12) {
-      g.beginPath();
-      g.moveTo(leftMargin, -hh);
-      g.lineTo(leftMargin, hh);
-      g.stroke();
-    }
-    if (rightMargin > 8 && hw > 95) {
-      g.beginPath();
-      g.moveTo(rightMargin, -hh);
-      g.lineTo(rightMargin, hh);
-      g.stroke();
-    }
-
-    // Center spine line & spiral rings
-    g.strokeStyle = 'rgba(59,59,59,0.38)';
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.moveTo(0, -hh);
-    g.lineTo(0, hh);
-    g.stroke();
-
-    for (let y = -hh + 18; y <= hh - 14; y += 24) {
-      g.fillStyle = 'rgba(60,50,30,0.22)';
-      g.beginPath();
-      g.arc(-4.5, y, 2.1, 0, Math.PI * 2);
-      g.arc(4.5, y, 2.1, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = PENCIL;
-      g.lineWidth = 1.3;
-      g.beginPath();
-      g.arc(0, y, 4.8, Math.PI * 1.1, Math.PI * 1.9);
-      g.stroke();
-    }
-
-    // Page numbers
-    penText(g, '1', -hw + 14, hh - 12, { size: 11, color: PENCIL_LIGHT, seed: 11 });
-    penText(g, '2', hw - 14, hh - 12, { size: 11, color: PENCIL_LIGHT, seed: 12 });
-    g.restore();
-
-    // Outer hand-drawn edge of notebook (red alert tint in sudden death)
-    const borderCol = suddenDeath ? '#d32f2f' : PENCIL;
-    const borderW = suddenDeath ? 2.6 : 2;
-    penLine(g, -hw, -hh, hw, -hh, { color: borderCol, width: borderW, seed: 1 });
-    penLine(g, hw, -hh, hw, hh, { color: borderCol, width: borderW, seed: 2 });
-    penLine(g, hw, hh, -hw, hh, { color: borderCol, width: borderW, seed: 3 });
-    penLine(g, -hw, hh, -hw, -hh, { color: borderCol, width: borderW, seed: 4 });
-    g.restore();
   };
 
   const drawObstacle = (g: CanvasRenderingContext2D, o: Obstacle) => {
@@ -490,12 +364,6 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const v = view;
     if (!v) return;
 
-    // Subtle wooden desk surface behind the open notebook
-    g.save();
-    g.fillStyle = 'rgba(196, 174, 134, 0.28)';
-    g.fillRect(0, 0, w, h);
-    g.restore();
-
     const { scale, cx, cy, rot } = layout(w, h, v);
     rotated = rot;
     curScale = scale;
@@ -593,14 +461,14 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const badge = suddenDeath ? 'SUDDEN DEATH · Desk shrinking!' : `Flick ${v.moves} · sudden death after ${v.suddenDeathAt}`;
     penText(g, badge, w / 2, TEXT_BAND / 2 + 2, {
       size: 13,
-      color: suddenDeath ? '#d32f2f' : PENCIL,
+      color: suddenDeath ? '#ff8a7a' : '#fff3d6',
       seed: 5,
     });
     if (canAct && !drag && v.moves < 3) {
       penText(g, 'Drag back from your pen to flick · ends add spin!', w / 2, h - TEXT_BAND / 2 - 2, {
         size: 13,
-        color: PENCIL,
-        alpha: 0.75,
+        color: '#fff3d6',
+        alpha: 0.9,
         seed: 88,
       });
     }
@@ -727,7 +595,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
         }
       }
 
-      const key = `${v.hw},${v.hh},${v.moves >= v.suddenDeathAt}`;
+      const key = `${v.initHw},${v.hw},${v.hh},${v.moves >= v.suddenDeathAt}`;
       view = v;
       if (key !== staticKey) {
         staticKey = key;
