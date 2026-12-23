@@ -133,11 +133,13 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
 
   /** Board geometry for the current canvas size. */
   const layout = (w: number, h: number, v: SOSView) => {
-    const outerX = w <= 420 ? 6 : Math.max(12, w * 0.035);
-    const outerY = h <= 420 ? 6 : Math.max(10, h * 0.03);
-    const pagePad = w <= 420 ? 8 : Math.max(10, Math.min(18, Math.min(w, h) * 0.028));
-    const headH = h < 340 ? 18 : Math.max(22, Math.min(30, h * 0.055));
-    const timerH = v.turnMs > 0 ? 16 : 2;
+    const narrow = w <= 420;
+    const short = h < 340;
+    const outerX = narrow ? 4 : Math.max(12, w * 0.035);
+    const outerY = short ? 4 : narrow ? 6 : Math.max(10, h * 0.03);
+    const pagePad = short ? 5 : narrow ? 6 : Math.max(10, Math.min(18, Math.min(w, h) * 0.028));
+    const headH = short ? 16 : narrow ? 22 : Math.max(22, Math.min(30, h * 0.055));
+    const timerH = v.turnMs > 0 ? (short ? 12 : 16) : 2;
     const availW = Math.max(40, w - outerX * 2 - pagePad * 2);
     const availH = Math.max(40, h - outerY * 2 - pagePad * 2 - headH - timerH);
     const cell = Math.max(16, Math.min(availW / v.size, availH / v.size));
@@ -359,6 +361,56 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
           width: 4,
           wobble: 0,
           alpha: left < 0.25 ? 0.9 : 0.72,
+        });
+      }
+    }
+
+    // Floating enlarged ghost badge above the finger while pressing down on a cell
+    if (canAct && viewer !== null && press?.active) {
+      const idx = cellIndex(v.size, press.r, press.c);
+      if (v.grid[idx] === '') {
+        const cx = ox + (press.c + 0.5) * cell;
+        const cy = oy + (press.r + 0.5) * cell;
+        const loupe = Math.max(50, Math.min(72, cell * 1.45));
+        const r = loupe / 2;
+        const idealY = oy + press.r * cell - r - Math.max(10, cell * 0.25);
+        let lx = Math.max(r + 6, Math.min(w - r - 6, cx));
+        let ly = idealY;
+        if (ly - r < 4) {
+          // Near top edge in tight landscape: offset beside the finger so it stays uncovered
+          ly = Math.max(r + 4, cy);
+          const rightSide = press.c < v.size / 2;
+          lx = rightSide ? Math.min(w - r - 6, cx + cell * 0.8 + r) : Math.max(r + 6, cx - cell * 0.8 - r);
+        }
+
+        g.save();
+        g.fillStyle = 'rgba(42, 32, 16, 0.22)';
+        g.beginPath();
+        g.arc(lx + 1, ly + 3, r + 1, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#fffdf7';
+        g.beginPath();
+        g.arc(lx, ly, r, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
+
+        g.save();
+        g.strokeStyle = penColor(viewer);
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.arc(lx, ly, r, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+
+        drawCachedStamp(g, stampCache, {
+          letter: selectedLetter,
+          color: penColor(viewer),
+          cx: lx,
+          cy: ly,
+          cell: loupe * 0.78,
+          seed: idx + 42,
+          shape: stampShape(viewer),
+          alpha: 0.96,
         });
       }
     }

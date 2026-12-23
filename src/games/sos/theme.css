@@ -283,3 +283,48 @@ html[data-game="sos"] .sos-stamp[aria-pressed="true"] .stamp-ring {
     transform: translateX(-5px) scale(1.06);
   }
 }
+
+@media (max-width: 480px) {
+  html[data-game="sos"] .strip {
+    gap: 5px;
+    padding: 3px 6px 4px;
+  }
+
+  html[data-game="sos"] .strip .chip {
+    min-height: 26px;
+    padding: 2px 7px;
+    font-size: .92rem;
+    gap: 5px;
+  }
+
+  html[data-game="sos"] .strip .chip::before {
+    width: 13px;
+    height: 13px;
+  }
+
+  html[data-game="sos"] .strip .chip .chip-score {
+    font-size: 1rem;
+  }
+
+  html[data-game="sos"] .sos-picker {
+    padding: 3px 10px calc(5px + env(safe-area-inset-bottom));
+    gap: 14px;
+  }
+
+  html[data-game="sos"] .sos-stamp {
+    width: 64px;
+    height: 54px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="sos"] .sos-picker {
+    padding: 6px 8px 6px 2px;
+    gap: 10px;
+  }
+
+  html[data-game="sos"] .sos-stamp {
+    width: 60px;
+    height: 52px;
+  }
+}
