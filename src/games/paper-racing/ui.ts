@@ -316,7 +316,8 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
     const v = view;
     if (!v) return;
-    if (w !== lastW || h !== lastH) {
+    // Never shift the points under a finger: wait for it to lift before reframing.
+    if ((w !== lastW || h !== lastH) && gesture.size === 0) {
       lastW = w;
       lastH = h;
       if (!userPanned) reframe(true);
@@ -484,6 +485,11 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
 
   const pc = new PaperCanvas(wrap, draw);
   wrap.append(dock);
+  // Canvas labels use the web font: repaint once it is in.
+  void document.fonts
+    ?.load("700 14px 'JetBrains Mono'")
+    .then(() => pc.redraw())
+    .catch(() => undefined);
 
   controls.append(
     mkBtn('−', 'Zoom out', () => {

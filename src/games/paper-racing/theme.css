@@ -380,3 +380,31 @@ html[data-game="paper-racing"] .pr-results .pr-map {
   border: 2px solid #141417;
   border-radius: 4px;
 }
+
+/* Layout: the dock must not change height mid-hold, and the turn banner stays near the top, clear of the points. */
+html[data-game="paper-racing"] .pr-dock { flex-wrap: nowrap; }
+
+html[data-game="paper-racing"] .pr-dock.coaching { flex-wrap: wrap; }
+
+html[data-game="paper-racing"] .pr-readout span,
+html[data-game="paper-racing"] .pr-readout b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-game="paper-racing"] .turn-banner {
+  top: 34px;
+  padding: 4px 16px;
+  font-size: clamp(1.1rem, 5vw, 1.8rem);
+}
+
+@media (max-width: 359px) {
+  html[data-game="paper-racing"] .pr-btn { width: 36px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="paper-racing"] .mbar { padding-top: calc(3px + env(safe-area-inset-top)); padding-bottom: 2px; }
+
+  html[data-game="paper-racing"] .strip { padding-top: 2px; padding-bottom: 2px; }
+}
