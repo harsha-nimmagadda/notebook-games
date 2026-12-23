@@ -4,7 +4,6 @@
  */
 import { PaperCanvas } from '../../paper/canvas';
 import {
-  HAND_FONT,
   PENCIL,
   penColor,
   penDot,
@@ -12,7 +11,8 @@ import {
   penText,
 } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
-import { deskLayout, paintDesk } from './desk';
+import { deskLayout, paintDesk, screenVec } from './desk';
+import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
 import type { PFAction, PFSettings, PFView } from './engine';
 import {
   MIN_POWER,
@@ -21,7 +21,6 @@ import {
   clamp,
   wrapAngle,
   type Keyframe,
-  type Obstacle,
 } from './physics';
 
 const MAX_DRAG_WORLD = 110;
@@ -58,6 +57,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   wrap.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
   ctx.mount.append(wrap);
 
+  const dpr = () => Math.min(2, window.devicePixelRatio || 1);
   /** True when the desk is drawn rotated 90 degrees (tall portrait screens), so it fills a phone. */
   let rotated = false;
   let curScale = 1;
@@ -122,174 +122,35 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     return { poses, done: false };
   };
 
-  const drawObstacle = (g: CanvasRenderingContext2D, o: Obstacle) => {
-    g.save();
-    g.translate(o.x, o.y);
-    g.rotate(o.a);
-
-    // Shadow
-    g.fillStyle = 'rgba(60, 48, 28, 0.16)';
-    g.beginPath();
-    g.roundRect(-o.hw + 2.5, -o.hh + 3, o.hw * 2, o.hh * 2, 3);
-    g.fill();
-
-    if (o.kind === 'eraser') {
-      // Two-tone school eraser
-      g.fillStyle = '#f8b4be';
-      g.beginPath();
-      g.roundRect(-o.hw, -o.hh, o.hw * 2, o.hh * 2, 3);
-      g.fill();
-      g.fillStyle = '#93c5fd';
-      g.beginPath();
-      g.roundRect(o.hw * 0.25, -o.hh, o.hw * 0.75, o.hh * 2, [0, 3, 3, 0]);
-      g.fill();
-      g.strokeStyle = PENCIL;
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.roundRect(-o.hw, -o.hh, o.hw * 2, o.hh * 2, 3);
-      g.stroke();
-      penText(g, 'ERASER', -o.hw * 0.3, 0.5, { size: 8.5, color: '#6b3b44', seed: 30 });
-    } else {
-      // Wooden ruler with tick marks
-      g.fillStyle = '#f4d98c';
-      g.beginPath();
-      g.roundRect(-o.hw, -o.hh, o.hw * 2, o.hh * 2, 2);
-      g.fill();
-      g.strokeStyle = PENCIL;
-      g.lineWidth = 1.5;
-      g.stroke();
-      g.beginPath();
-      for (let x = -o.hw + 6; x <= o.hw - 6; x += 6) {
-        const major = Math.round(x) % 18 === 0;
-        g.moveTo(x, -o.hh);
-        g.lineTo(x, -o.hh + (major ? 5.5 : 3));
-      }
-      g.stroke();
-      penText(g, '15 cm', 0, 2, { size: 8, color: '#6d5724', seed: 31 });
-    }
-    g.restore();
-  };
-
-  const drawBallpointPen = (
-    g: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    a: number,
-    seat: number,
-    highlight: boolean,
-    respawnProg: number,
-    alpha = 1,
-  ) => {
+  const drawPen = (g: CanvasRenderingContext2D, x: number, y: number, a: number, seat: number, highlight: boolean, respawnProg: number) => {
     const ink = penColor(seat);
-    const soft = penSoft(seat);
-    const name = ctx.players[seat]?.name ?? `P${seat + 1}`;
-
+    const off = screenVec(rotated, 3, 5);
+    drawShadow(g, x, y, a, off.x, off.y);
     g.save();
-    g.globalAlpha = alpha;
     g.translate(x, y);
     g.rotate(a);
-
-    // Respawn ring pop
-    if (respawnProg < 1) {
-      g.save();
-      g.strokeStyle = ink;
-      g.globalAlpha = (1 - respawnProg) * 0.7;
-      g.lineWidth = 2.2;
+    // Turn glow and respawn pop sit under the pen, shaped like its capsule.
+    const ring = (grow: number, color: string, width: number) => {
+      const rx = PEN_HALF_LEN + PEN_RADIUS + grow;
+      const ry = PEN_RADIUS + grow;
+      g.strokeStyle = color;
+      g.lineWidth = width;
       g.beginPath();
-      g.ellipse(0, 0, PEN_HALF_LEN * (0.7 + respawnProg * 0.6), PEN_RADIUS * (1.8 + respawnProg * 2), 0, 0, Math.PI * 2);
+      g.roundRect(-rx, -ry, rx * 2, ry * 2, ry);
       g.stroke();
-      g.restore();
-    }
-
-    // Active turn halo
+    };
     if (highlight) {
-      g.save();
-      g.strokeStyle = ink;
-      g.fillStyle = soft;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.roundRect(-PEN_HALF_LEN - PEN_RADIUS - 4, -PEN_RADIUS - 4, (PEN_HALF_LEN + PEN_RADIUS + 4) * 2, (PEN_RADIUS + 4) * 2, PEN_RADIUS + 4);
-      g.fill();
-      g.stroke();
-      g.restore();
+      ring(5, 'rgba(255,214,10,0.45)', 6);
+      ring(4, '#fff3b0', 1.8);
     }
-
-    // Pen shadow
-    g.fillStyle = 'rgba(50, 40, 25, 0.22)';
-    g.beginPath();
-    g.roundRect(-PEN_HALF_LEN - 5 + 2, -PEN_RADIUS + 3, PEN_HALF_LEN * 2 + 10, PEN_RADIUS * 2, PEN_RADIUS);
-    g.fill();
-
-    const tailX = -PEN_HALF_LEN - PEN_RADIUS;
-    const tipX = PEN_HALF_LEN + PEN_RADIUS;
-    const coneStart = PEN_HALF_LEN - 10;
-
-    // Clicker button at tail
-    g.fillStyle = ink;
-    g.strokeStyle = PENCIL;
-    g.lineWidth = 1.3;
-    g.beginPath();
-    g.roundRect(tailX, -4.2, 8, 8.4, 2.5);
-    g.fill();
-    g.stroke();
-
-    // Main pen barrel
-    g.fillStyle = '#fffef9';
-    g.beginPath();
-    g.roundRect(tailX + 5, -PEN_RADIUS, coneStart - (tailX + 5) + 2, PEN_RADIUS * 2, 3);
-    g.fill();
-
-    // Coloured ink stripe & grip band
-    g.fillStyle = ink;
-    g.fillRect(tailX + 6, -3.5, coneStart - (tailX + 6) - 10, 7);
-    g.fillStyle = soft;
-    g.fillRect(coneStart - 12, -PEN_RADIUS, 12, PEN_RADIUS * 2);
-
-    // Barrel outline
-    g.strokeStyle = PENCIL;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.roundRect(tailX + 5, -PEN_RADIUS, coneStart - (tailX + 5), PEN_RADIUS * 2, 3);
-    g.stroke();
-
-    // Pocket clip on tail
-    g.fillStyle = ink;
-    g.beginPath();
-    g.roundRect(tailX + 8, -PEN_RADIUS - 2, 18, 3.2, 1.5);
-    g.fill();
-    g.stroke();
-
-    // Tapered plastic/metal nose cone
-    g.fillStyle = '#e8e4d8';
-    g.beginPath();
-    g.moveTo(coneStart, -PEN_RADIUS);
-    g.lineTo(tipX - 5, -2.5);
-    g.lineTo(tipX - 5, 2.5);
-    g.lineTo(coneStart, PEN_RADIUS);
-    g.closePath();
-    g.fill();
-    g.stroke();
-
-    // Ballpoint tip + ink dot
-    g.fillStyle = '#6b7280';
-    g.beginPath();
-    g.moveTo(tipX - 5, -2.5);
-    g.lineTo(tipX, 0);
-    g.lineTo(tipX - 5, 2.5);
-    g.closePath();
-    g.fill();
-    penDot(g, tipX - 0.5, 0, 1.7, ink);
-
-    // Seat initial on barrel
-    g.save();
-    g.fillStyle = '#fffdf6';
-    g.font = `bold 8.5px ${HAND_FONT}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(name.slice(0, 2).toUpperCase(), -7, 0.5);
+    if (respawnProg < 1) {
+      g.globalAlpha = 1 - respawnProg;
+      ring(4 + respawnProg * 18, ink, 3);
+      g.globalAlpha = 1;
+    }
+    drawPenBody(g, seat, curScale * dpr());
     g.restore();
-
-    g.restore();
+    upright(g, x, y, () => drawBadge(g, seat, ctx.players[seat]?.name ?? '?'));
   };
 
   const drawAimPreview = (g: CanvasRenderingContext2D, d: DragState, seat: Seat) => {
@@ -395,7 +256,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
     // (The notebook itself lives in the cached static layer.)
 
-    for (const o of v.obstacles) drawObstacle(g, o);
+    const sh = screenVec(rot, 3, 4);
+    for (const o of v.obstacles) drawObstacle(g, o, sh);
 
     // Draw falling pen fade-out briefly when a pen drops off during replay
     if (v.replaying) {
@@ -404,7 +266,12 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
         if (dt >= 0 && dt <= 360) {
           const alpha = 1 - dt / 360;
           const drift = 1 + dt * 0.0012;
-          drawBallpointPen(g, fall.x * drift, fall.y * drift, fall.seat + dt * 0.01, fall.seat, false, 1, alpha * 0.7);
+          g.save();
+          g.globalAlpha = alpha * 0.7;
+          g.translate(fall.x * drift, fall.y * drift);
+          g.rotate(fall.seat + dt * 0.01);
+          drawPenBody(g, fall.seat, curScale * dpr());
+          g.restore();
           upright(g, fall.x, fall.y - dt * 0.04, () =>
             penText(g, 'OUT!', 0, 0, { size: 14 / Math.max(0.6, scale), color: penColor(fall.seat), alpha, seed: fall.seat + 70 }),
           );
@@ -419,7 +286,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       const isActive = !v.replaying && v.turn === i && canAct && viewer === i;
       const rStart = respawnAt.get(i);
       const rProg = rStart !== undefined ? clamp((now - rStart) / 420, 0, 1) : 1;
-      drawBallpointPen(g, pose.x, pose.y, pose.a, i, isActive || (!v.replaying && v.turn === i && v.pens.filter((p) => p.lives > 0).length > 1), rProg);
+      drawPen(g, pose.x, pose.y, pose.a, i, isActive || (!v.replaying && v.turn === i && v.pens.filter((p) => p.lives > 0).length > 1), rProg);
     }
 
     // Collision sparks during replay
