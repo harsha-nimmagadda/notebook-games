@@ -17,6 +17,7 @@ import {
   type PFState,
   type PFView,
 } from './engine';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 // Pen-on-notebook icon: open notebook with two clashing ballpoint pens.
@@ -132,6 +133,7 @@ const game: GameDef<PFState, PFAction, PFView, PFSettings> = {
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;

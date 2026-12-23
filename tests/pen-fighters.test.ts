@@ -24,6 +24,7 @@ import {
   type PenBody,
 } from '../src/games/pen-fighters/physics';
 import { FALL_MS, MAX_REPLAY_MS, buildTimeline } from '../src/games/pen-fighters/replay';
+import { finishingOrder } from '../src/games/pen-fighters/results';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { MatchRunner } from '../src/shell/runner';
@@ -452,5 +453,29 @@ describe('pen fighters replay presentation', () => {
     expect(engine.parseView(old)!.impacts).toEqual([]);
     expect(engine.parseView({ ...v, impacts: [{ t: 1, x: 0, y: 0, s: 1, a: 7, b: 0 }] })).toBeNull();
     expect(engine.parseView({ ...v, impacts: Array(17).fill(v.impacts[0]) })).toBeNull();
+  });
+});
+
+describe('pen fighters results', () => {
+  it('counts knockouts and falls exactly, keeps the final flick, and tolerates views without stats', () => {
+    const s = { ...init(players(2), { lives: 1, size: 'small', eraser: false, ruler: false }, 2, 0), turn: 0 };
+    s.pens[0] = { ...s.pens[0]!, x: 100, y: 0, a: Math.PI / 2 };
+    s.pens[1] = { ...s.pens[1]!, x: 180, y: 0, a: Math.PI / 2 };
+    const s1 = engine.apply(s, 0, { hit: 0, angle: 0, power: 0.9 }, 1000)!;
+    expect(s1.pens[1]!.lives).toBe(0);
+    expect(s1.stats[0]).toMatchObject({ ko: 1, falls: 0 });
+    expect(s1.stats[0]!.best).toBeGreaterThan(100);
+    expect(s1.stats[1]).toEqual({ ko: 0, falls: 1, best: 0 });
+
+    const done = engine.tick!(s1, 100_000)!;
+    expect(done.frames).toEqual(s1.frames);
+    expect(done.falls).toEqual(s1.falls);
+    const v = engine.view(done, null);
+    expect(engine.parseView(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    expect(finishingOrder(v, [0])).toEqual([0, 1]);
+
+    const { stats: _s, ...old } = v;
+    expect(engine.parseView(old)!.stats).toBeUndefined();
+    expect(engine.parseView({ ...v, stats: [] })).toBeNull();
   });
 });

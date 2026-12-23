@@ -58,6 +58,16 @@ export function parseSettings(x: unknown): PFSettings {
   };
 }
 
+/** Per-seat match figures for the results panel. */
+export interface PFStats {
+  /** Rivals knocked off (the desk) by this seat's flicks. */
+  ko: number;
+  /** Times this seat's pen left the desk, for any reason. */
+  falls: number;
+  /** Fastest pen-on-pen hit by this seat's own pen on its own flick (closing speed, px/s). */
+  best: number;
+}
+
 export interface PFState {
   n: number;
   maxLives: number;
@@ -83,10 +93,11 @@ export interface PFState {
   /** Contact points and strengths of the last flick, for effects. */
   impacts: Impact[];
   lastFlickSeat: number;
+  stats: PFStats[];
   rng: number;
 }
 
-export type PFView = Omit<PFState, 'rng' | 'replayUntil'> & { replaying: boolean };
+export type PFView = Omit<PFState, 'rng' | 'replayUntil' | 'stats'> & { replaying: boolean; stats?: PFStats[] };
 
 export type PFAction = FlickInput;
 
@@ -145,6 +156,7 @@ export function init(players: PlayerInfo[], settings: PFSettings, seed: number, 
     falls: [],
     impacts: [],
     lastFlickSeat: -1,
+    stats: players.map(() => ({ ko: 0, falls: 0, best: 0 })),
     rng: seed,
   };
 }
@@ -154,6 +166,7 @@ function finishReplay(s: PFState): PFState {
   let hh = s.hh;
   const pens = clonePens(s.pens);
   let obstacles = s.obstacles;
+  const stats = s.stats.map((t) => ({ ...t }));
 
   // Sudden death: shrink desk after turn limit and knock off stranded pens.
   if (s.moves >= s.suddenDeathAt) {
@@ -166,6 +179,7 @@ function finishReplay(s: PFState): PFState {
       if (!p.onDesk) continue;
       if (Math.abs(p.x) > hw || Math.abs(p.y) > hh) {
         p.onDesk = false;
+        stats[p.seat]!.falls++;
         p.lives = Math.max(0, p.lives - 1);
         if (p.lives === 0) {
           p.eliminatedAt = s.moves * 10_000 + 9999;
@@ -247,19 +261,19 @@ function finishReplay(s: PFState): PFState {
     }
   }
 
+  // The final flick's trajectory is kept once the match is over, for the results replay.
+  const cleared = aliveCount > 1 ? { replayDurMs: 0, frames: [], hits: [], falls: [], impacts: [] } : null;
+
   return {
     ...s,
     hw,
     hh,
     pens,
     obstacles,
+    stats,
     turn: nextTurn,
     replayUntil: 0,
-    replayDurMs: 0,
-    frames: [],
-    hits: [],
-    falls: [],
-    impacts: [],
+    ...cleared,
   };
 }
 
@@ -428,7 +442,18 @@ function parseView(x: unknown): PFView | null {
     }
   }
 
+  let stats: PFStats[] | undefined;
+  if (x.stats !== undefined) {
+    if (!Array.isArray(x.stats) || x.stats.length !== n) return null;
+    stats = [];
+    for (const raw of x.stats) {
+      if (!isObj(raw) || !isInt(raw.ko, 0, 100_000) || !isInt(raw.falls, 0, 100_000) || !isInt(raw.best, 0, 5000)) return null;
+      stats.push({ ko: raw.ko, falls: raw.falls, best: raw.best });
+    }
+  }
+
   return {
+    ...(stats ? { stats } : null),
     n,
     maxLives,
     size,
@@ -505,8 +530,18 @@ export const engine: GameEngine<PFState, PFAction, PFView, PFSettings> = {
     const sim = simulateFlick(s.pens, seat, a, s.hw, s.hh, s.obstacles, moveSeq, true);
     const replayDurMs = buildTimeline(sim).total;
 
+    const stats = s.stats.map((t) => ({ ...t }));
+    for (const f of sim.falls) {
+      stats[f.seat]!.falls++;
+      if (f.seat !== seat) stats[seat]!.ko++;
+    }
+    for (const hit of sim.impacts) {
+      if (hit.b >= 0 && (hit.a === seat || hit.b === seat)) stats[seat]!.best = Math.max(stats[seat]!.best, hit.s);
+    }
+
     return {
       ...s,
+      stats,
       pens: sim.pens,
       moves: moveSeq,
       replayUntil: now + replayDurMs,
