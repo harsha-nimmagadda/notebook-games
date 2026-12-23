@@ -134,7 +134,7 @@ export class App {
           'div',
           { class: 'menu' },
           big('Play vs computer', 'You against bots', () => this.localSetup(game, 'bots'), 'primary'),
-          big('Pass & play', `${game.minPlayers}–${game.maxPlayers} players on this device`, () => this.localSetup(game, 'pass')),
+          big('Pass & play', `${game.minPlayers === game.maxPlayers ? game.minPlayers : `${game.minPlayers}–${game.maxPlayers}`} players on this device`, () => this.localSetup(game, 'pass')),
           big('Play online', 'Host a room and invite friends', () => void this.hostOnline(game)),
         ),
       ),
