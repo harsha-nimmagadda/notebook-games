@@ -20,6 +20,7 @@ import {
   type PRView,
 } from './engine';
 import { getTrack, TRACK_IDS, TRACK_META, type TrackId } from './tracks';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const icon = `
@@ -150,6 +151,7 @@ const game: GameDef<PRState, PRAction, PRView, PRSettings> = {
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;

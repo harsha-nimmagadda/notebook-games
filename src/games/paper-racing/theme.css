@@ -326,3 +326,57 @@ html[data-game="paper-racing"] .pr-coach button:last-child { background: #ffd60a
 
   html[data-game="paper-racing"] .pr-dock.coaching .pr-readout { display: none; }
 }
+
+/* Results: classification sheet and racing lines */
+html[data-game="paper-racing"] .pr-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+html[data-game="paper-racing"] .pr-results table {
+  width: 100%;
+  border-collapse: collapse;
+  font: .8rem var(--pr-mono);
+}
+
+html[data-game="paper-racing"] .pr-results th {
+  background: #141417;
+  color: #ffd60a;
+  padding: 4px 3px;
+  font-size: .68rem;
+  text-align: right;
+}
+
+html[data-game="paper-racing"] .pr-results td {
+  padding: 4px 3px;
+  text-align: right;
+  border-bottom: 1px solid #d0d0c8;
+}
+
+html[data-game="paper-racing"] .pr-results :is(th, td):nth-child(2) {
+  text-align: left;
+  max-width: 14ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-game="paper-racing"] .pr-results td i {
+  display: inline-block;
+  width: 18px;
+  margin-right: 5px;
+  border-left: 6px solid;
+  font-style: normal;
+  font-weight: 700;
+  text-align: center;
+}
+
+html[data-game="paper-racing"] .pr-results .pr-map {
+  max-width: 100%;
+  height: auto !important;
+  border: 2px solid #141417;
+  border-radius: 4px;
+}

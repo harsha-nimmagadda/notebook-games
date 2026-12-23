@@ -4,6 +4,7 @@
 import type { GameEngine, PlayerInfo, Seat, ViewSummary } from '../types';
 import { clampInt, isInt, isObj, pick } from '../util';
 import { botMove } from './bot';
+import { addTurn, parseStats, startStats, type CarStats } from './stats';
 import {
   advanceGates,
   getTrack,
@@ -61,6 +62,8 @@ export interface CarState {
   out: boolean;
   finished: boolean;
   finishDist: number;
+  /** Figures for the results page; absent in views from older hosts. */
+  stats?: CarStats;
 }
 
 export interface PRState {
@@ -145,6 +148,7 @@ export function init(players: PlayerInfo[], settings: PRSettings, seed: number, 
       out: false,
       finished: false,
       finishDist: 0,
+      stats: startStats(sp),
     };
   });
   return {
@@ -254,6 +258,11 @@ export function applyMove(s: PRState, seat: Seat, a: PRAction): PRState | null {
     };
   }
 
+  if (car.stats) {
+    const moved = cars[seat]!;
+    cars[seat] = { ...moved, stats: addTurn(car.stats, moved.pos, moved.vel) };
+  }
+
   const next = advanceTurn(cars, seat, s.round, s.roundFirst, finishingRound);
   return {
     ...s,
@@ -291,7 +300,10 @@ function parseCar(x: unknown, track: Track, laps: number): CarState | null {
   if (x.finished && (x.out || x.lapsDone !== laps)) return null;
   if (!x.finished && x.lapsDone >= laps) return null;
   if (typeof x.finishDist !== 'number' || !Number.isFinite(x.finishDist) || Math.abs(x.finishDist) > 100) return null;
+  const stats = x.stats === undefined ? undefined : parseStats(x.stats, cols, rows);
+  if (stats === null) return null;
   return {
+    ...(stats ? { stats } : {}),
     pos: { x: x.pos.x, y: x.pos.y },
     vel: { x: x.vel.x, y: x.vel.y },
     trail,

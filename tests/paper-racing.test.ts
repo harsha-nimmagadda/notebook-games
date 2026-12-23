@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import game from '../src/games/paper-racing';
 import { frameTurn, PICK_ZOOM } from '../src/games/paper-racing/camera';
 import { Gesture } from '../src/games/paper-racing/gesture';
+import { addTurn, decodePath, PATH_POINTS, startStats } from '../src/games/paper-racing/stats';
 import { applyMove, candidatesFor, DEFAULT_SETTINGS, init, MAX_TRAIL, parseSettings, type PRSettings, type PRState } from '../src/games/paper-racing/engine';
 import { advanceGates, getTrack, isDrivableTrack, isPointOnTrack, isSegmentOnTrack, TRACK_IDS } from '../src/games/paper-racing/tracks';
 import { makeRng } from '../src/games/rng';
@@ -315,7 +316,8 @@ describe('paper racing regressions', () => {
     }
     expect(s.winners).not.toBeNull();
     for (const c of s.cars) expect(c.trail.length).toBeLessThanOrEqual(MAX_TRAIL);
-    expect(maxView).toBeLessThan(6000);
+    expect(maxView).toBeLessThan(8000);
+    for (const c of s.cars) expect(c.stats!.moves).toBeGreaterThan(0);
     expect(game.engine.parseView(JSON.parse(JSON.stringify(game.engine.view(s, null))))).not.toBeNull();
   });
 
@@ -383,5 +385,46 @@ describe('paper racing move picker', () => {
     expect(g.up(2, 5).pick).toBe(-1);
     expect(g.up(1, 4).pick).toBe(-1);
     expect(g.mode).toBe('idle');
+  });
+});
+
+describe('paper racing results figures', () => {
+  it('records turns, top speed and an exact thinned racing line', () => {
+    let st = startStats({ x: 3, y: 4 });
+    for (let i = 1; i <= 300; i++) st = addTurn(st, { x: i % 48, y: i % 38 }, { x: i === 7 ? 6 : 1, y: 0 });
+    expect(st.moves).toBe(300);
+    expect(st.top).toBe(36);
+    const pts = decodePath(st.path);
+    expect(pts.length).toBeLessThanOrEqual(PATH_POINTS);
+    expect(pts[0]).toEqual({ x: 3, y: 4 });
+    pts.slice(1).forEach((p, i) => expect(p).toEqual({ x: ((i + 1) * 4) % 48, y: ((i + 1) * 4) % 38 }));
+  });
+
+  it('counts crashes as turns, and views without figures still parse', () => {
+    let s = init(players(2), DEFAULT_SETTINGS, 4, 0);
+    s = applyMove(s, 0, { ax: 1, ay: 0 })!;
+    expect(s.cars[0]!.stats).toMatchObject({ moves: 1, top: 1 });
+    const v = JSON.parse(JSON.stringify(game.engine.view(s, null)));
+    expect(game.engine.parseView(v)).toEqual(v);
+    for (const c of v.cars) delete c.stats;
+    expect(game.engine.parseView(v)).toEqual(v);
+    v.cars[0].stats = { moves: 5, top: 1, path: 'AB' };
+    expect(game.engine.parseView(v)).toBeNull();
+  });
+
+  it('keeps the largest possible 6-car view under 8 KB', () => {
+    const s = init(players(6), { track: 'random', laps: 3, crashTurns: 3 }, 4294967295, 0);
+    const worst = {
+      ...game.engine.view(s, null),
+      moves: 100000,
+      cars: s.cars.map((c) => ({
+        ...c,
+        trail: new Array(MAX_TRAIL).fill({ x: 47, y: 37 }),
+        finishDist: 12.345678901234567,
+        crashes: 5000,
+        stats: { moves: 100000, top: 3200, path: 'l'.repeat(PATH_POINTS * 2) },
+      })),
+    };
+    expect(JSON.stringify(worst).length).toBeLessThan(8192);
   });
 });
