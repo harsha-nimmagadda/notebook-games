@@ -1,0 +1,168 @@
+/* Ultimate Tic-Tac-Toe: squared maths paper, sharp graphite pencil, coloured pencils. Scoped to this game. */
+html[data-game="ultimate-tic-tac-toe"] {
+  --bg: #f6f4ec;
+  --panel: #fbf9f2;
+  --panel-2: #edf2f9;
+  --border: #b6c4df;
+  --accent: #1d4ed8;
+}
+
+html[data-game="ultimate-tic-tac-toe"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .45), transparent 62%),
+    repeating-linear-gradient(0deg, rgba(110, 85, 45, .035) 0 2px, transparent 2px 6px),
+    #d2c09e;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .mbar {
+  background:
+    repeating-linear-gradient(90deg, rgba(70, 120, 200, .09) 0 1px, transparent 1px 16px),
+    repeating-linear-gradient(0deg, rgba(70, 120, 200, .09) 0 1px, transparent 1px 16px),
+    linear-gradient(#fcfaf2, #f5f1e4);
+  border-bottom: 2px solid rgba(70, 120, 200, .38);
+  box-shadow: 0 3px 8px -4px rgba(50, 38, 18, .35);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .mbar-title h2 {
+  font-family: 'Caveat', var(--font);
+  font-weight: 700;
+  font-size: 1.75rem;
+  letter-spacing: .01em;
+  color: #2e2e36;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip {
+  gap: 10px;
+  padding-top: 8px;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip .chip {
+  position: relative;
+  border: 1px solid rgba(70, 120, 200, .35);
+  border-radius: 3px 5px 4px 6px;
+  padding: 6px 12px 4px;
+  min-height: 36px;
+  background:
+    repeating-linear-gradient(90deg, rgba(70, 120, 200, .08) 0 1px, transparent 1px 12px),
+    repeating-linear-gradient(0deg, rgba(70, 120, 200, .08) 0 1px, transparent 1px 12px),
+    #fbf8ee;
+  color: #2e2e36;
+  box-shadow: 1px 3px 5px rgba(50, 38, 18, .28);
+  transform: rotate(-1deg);
+  font-family: 'Caveat', var(--font);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip .chip:nth-child(even) {
+  transform: rotate(1.1deg);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip .chip::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 4px;
+  background: var(--ink);
+  opacity: .88;
+  border-radius: 2px 2px 0 0;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip .chip.active {
+  transform: translateY(-3px) rotate(-1.5deg) scale(1.05);
+  box-shadow: 2px 7px 9px rgba(50, 38, 18, .32), 0 0 0 2px var(--ink);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip .chip.won {
+  background: linear-gradient(#bef264, #a3e635);
+  color: #1f2e05;
+  border-color: #65a30d;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .strip .chip .chip-score {
+  font-size: 1.45rem;
+  line-height: 1;
+  color: var(--ink);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .btn {
+  border: 1.5px solid #4a5568;
+  border-radius: 5px 8px 6px 9px;
+  background: #fbf9f2;
+  color: #2e2e36;
+  box-shadow: 0 2px 0 rgba(46, 46, 54, .32);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .btn.primary {
+  background: #1d4ed8;
+  color: #fff;
+  border-color: #15389c;
+  box-shadow: 0 2px 0 #15389c;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .modal {
+  background:
+    linear-gradient(90deg, transparent 31px, rgba(224, 36, 94, .36) 31px 32px, transparent 32px),
+    repeating-linear-gradient(90deg, transparent 0 19px, rgba(70, 120, 200, .12) 19px 20px),
+    repeating-linear-gradient(0deg, transparent 0 19px, rgba(70, 120, 200, .12) 19px 20px),
+    #fbf9f2;
+  border: 1.5px solid #b6c4df;
+  border-radius: 6px;
+  box-shadow: 0 14px 40px rgba(40, 30, 10, .35);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .modal-head .modal-title {
+  font-family: 'Caveat', var(--font);
+  font-size: 1.85rem;
+  font-weight: 700;
+  color: #2e2e36;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .modal-body {
+  padding-left: 44px;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .turn-banner {
+  background:
+    repeating-linear-gradient(90deg, rgba(70, 120, 200, .1) 0 1px, transparent 1px 14px),
+    repeating-linear-gradient(0deg, rgba(70, 120, 200, .1) 0 1px, transparent 1px 14px),
+    #fbf8ee;
+  border: 2px dashed #e0245e;
+  border-radius: 4px;
+  color: var(--ink, #2e2e36);
+  font-family: 'Caveat', var(--font);
+  font-weight: 700;
+  box-shadow: 3px 6px 12px rgba(50, 38, 18, .35);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .turn-banner::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 54px;
+  height: 16px;
+  margin-left: -27px;
+  background: rgba(255, 255, 255, .6);
+  border: 1px solid rgba(0, 0, 0, .1);
+  transform: rotate(-2deg);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-hero {
+  width: 150px;
+  height: 150px;
+  flex: none;
+  filter: drop-shadow(2px 4px 5px rgba(50, 38, 18, .28));
+  transform: rotate(-2.5deg);
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-wrap .paper-box {
+  padding: 0;
+}
