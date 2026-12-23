@@ -15,6 +15,7 @@ import {
   type UTTTState,
   type UTTTView,
 } from './engine';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 // Pen-drawn icon for Ultimate Tic-Tac-Toe
@@ -140,6 +141,7 @@ const game: GameDef<UTTTState, UTTTAction, UTTTView, UTTTSettings> = {
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;
