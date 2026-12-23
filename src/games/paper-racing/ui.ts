@@ -1,9 +1,10 @@
 /**
  * Paper Racing: pen-on-graph-paper canvas UI with pan, pinch/wheel zoom, camera follow, and animated trails.
  */
-import { PaperCanvas, progress } from '../../paper/canvas';
-import { HAND_FONT, PENCIL, penCircle, penColor, penCross, penDot, penLine, penSoft } from '../../paper/pen';
+import { MAX_DPR, PaperCanvas, progress } from '../../paper/canvas';
+import { HAND_FONT, penCircle, penColor, penCross, penDot, penLine, penSoft } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
+import { bakeScene, PAPER, trackBounds, type Rect } from './art';
 import { candidatesFor, trackFor, type CandidateMove, type PRAction, type PRSettings, type PRView } from './engine';
 import type { Point, Track } from './tracks';
 
@@ -221,167 +222,16 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         camX += dx * 0.24;
         camY += dy * 0.24;
         zoom += dz * 0.24;
-        pc.invalidateStatic();
+        pc.redraw();
         camRaf = requestAnimationFrame(step);
       } else {
         camX = targetCamX;
         camY = targetCamY;
         zoom = targetZoom;
-        pc.invalidateStatic();
+        pc.redraw();
       }
     };
     camRaf = requestAnimationFrame(step);
-  };
-
-  const drawGraphGrid = (g: CanvasRenderingContext2D, w: number, h: number, track: Track) => {
-    const tl = screenToWorld(0, 0, w, h);
-    const br = screenToWorld(w, h, w, h);
-    const x0 = Math.max(-2, Math.floor(tl.x) - 1);
-    const x1 = Math.min(track.cols + 2, Math.ceil(br.x) + 1);
-    const y0 = Math.max(-2, Math.floor(tl.y) - 1);
-    const y1 = Math.min(track.rows + 2, Math.ceil(br.y) + 1);
-
-    g.save();
-    // Minor grid lines.
-    g.strokeStyle = 'rgba(80, 130, 200, 0.20)';
-    g.lineWidth = 1 / zoom;
-    g.beginPath();
-    for (let x = x0; x <= x1; x++) {
-      if (x % 5 === 0) continue;
-      g.moveTo(x, y0);
-      g.lineTo(x, y1);
-    }
-    for (let y = y0; y <= y1; y++) {
-      if (y % 5 === 0) continue;
-      g.moveTo(x0, y);
-      g.lineTo(x1, y);
-    }
-    g.stroke();
-
-    // Major 5-unit grid lines.
-    g.strokeStyle = 'rgba(80, 130, 200, 0.36)';
-    g.lineWidth = 1.4 / zoom;
-    g.beginPath();
-    for (let x = Math.ceil(x0 / 5) * 5; x <= x1; x += 5) {
-      g.moveTo(x, y0);
-      g.lineTo(x, y1);
-    }
-    for (let y = Math.ceil(y0 / 5) * 5; y <= y1; y += 5) {
-      g.moveTo(x0, y);
-      g.lineTo(x1, y);
-    }
-    g.stroke();
-    g.restore();
-  };
-
-  const drawTrack = (g: CanvasRenderingContext2D, track: Track) => {
-    // Off-track shading using even-odd fill (outer world box minus track annulus).
-    g.save();
-    g.fillStyle = 'rgba(170, 160, 135, 0.16)';
-    g.beginPath();
-    g.rect(-20, -20, track.cols + 40, track.rows + 40);
-    for (let i = 0; i < track.outer.length; i++) {
-      const p = track.outer[i]!;
-      if (i === 0) g.moveTo(p.x, p.y);
-      else g.lineTo(p.x, p.y);
-    }
-    g.closePath();
-    for (let i = 0; i < track.inner.length; i++) {
-      const p = track.inner[i]!;
-      if (i === 0) g.moveTo(p.x, p.y);
-      else g.lineTo(p.x, p.y);
-    }
-    g.closePath();
-    g.fill('evenodd');
-    g.restore();
-
-    // Faint sector checkpoint lines.
-    g.save();
-    g.strokeStyle = 'rgba(59, 59, 59, 0.22)';
-    g.lineWidth = 1.4 / zoom;
-    g.setLineDash([0.22, 0.22]);
-    for (const cp of track.checkpoints) {
-      g.beginPath();
-      g.moveTo(cp[0].x, cp[0].y);
-      g.lineTo(cp[1].x, cp[1].y);
-      g.stroke();
-    }
-    g.restore();
-
-    // Start/finish checkered line + forward arrow.
-    const [f0, f1] = track.finishLine;
-    const fdx = f1.x - f0.x;
-    const fdy = f1.y - f0.y;
-    const flen = Math.hypot(fdx, fdy) || 1;
-    const squares = Math.max(8, Math.round(flen * 2));
-    const sw = 0.28;
-    const nx = track.finishDir.x;
-    const ny = track.finishDir.y;
-    g.save();
-    for (let i = 0; i < squares; i++) {
-      const t0 = i / squares;
-      const t1 = (i + 1) / squares;
-      const ax = f0.x + fdx * t0;
-      const ay = f0.y + fdy * t0;
-      const bx = f0.x + fdx * t1;
-      const by = f0.y + fdy * t1;
-      for (let row = 0; row < 2; row++) {
-        g.fillStyle = (i + row) % 2 === 0 ? 'rgba(43, 43, 43, 0.85)' : 'rgba(255, 253, 246, 0.9)';
-        const off0 = (row - 1) * sw;
-        const off1 = row * sw;
-        g.beginPath();
-        g.moveTo(ax + nx * off0, ay + ny * off0);
-        g.lineTo(bx + nx * off0, by + ny * off0);
-        g.lineTo(bx + nx * off1, by + ny * off1);
-        g.lineTo(ax + nx * off1, ay + ny * off1);
-        g.closePath();
-        g.fill();
-      }
-    }
-    // Outer border around finish line + forward direction arrow.
-    g.strokeStyle = PENCIL;
-    g.lineWidth = 1.4 / zoom;
-    g.strokeRect(
-      Math.min(f0.x, f1.x) - sw,
-      Math.min(f0.y, f1.y),
-      Math.abs(fdx) + sw * 2,
-      Math.abs(fdy),
-    );
-    const midX = (f0.x + f1.x) / 2;
-    const midY = (f0.y + f1.y) / 2;
-    penLine(g, midX + nx * 0.45, midY + ny * 0.45, midX + nx * 1.45, midY + ny * 1.45, {
-      color: 'rgba(59, 59, 59, 0.45)',
-      width: 2 / zoom,
-      wobble: 0.03,
-      seed: 91,
-    });
-    penLine(g, midX + nx * 1.45, midY + ny * 1.45, midX + nx * 1.15 - ny * 0.28, midY + ny * 1.15 + nx * 0.28, {
-      color: 'rgba(59, 59, 59, 0.45)',
-      width: 2 / zoom,
-      wobble: 0.02,
-      seed: 92,
-    });
-    penLine(g, midX + nx * 1.45, midY + ny * 1.45, midX + nx * 1.15 + ny * 0.28, midY + ny * 1.15 - nx * 0.28, {
-      color: 'rgba(59, 59, 59, 0.45)',
-      width: 2 / zoom,
-      wobble: 0.02,
-      seed: 93,
-    });
-    g.restore();
-
-    // Pencil track boundaries (world-coord seeded so they never shimmer on pan/zoom).
-    const lw = 2.6 / zoom;
-    const wob = 0.055;
-    for (let i = 0; i < track.outer.length; i++) {
-      const a = track.outer[i]!;
-      const b = track.outer[(i + 1) % track.outer.length]!;
-      penLine(g, a.x, a.y, b.x, b.y, { color: PENCIL, width: lw, wobble: wob, seed: i + 10 });
-    }
-    for (let i = 0; i < track.inner.length; i++) {
-      const a = track.inner[i]!;
-      const b = track.inner[(i + 1) % track.inner.length]!;
-      penLine(g, a.x, a.y, b.x, b.y, { color: PENCIL, width: lw, wobble: wob, seed: i + 500 });
-    }
   };
 
   const drawCarMarker = (
@@ -442,6 +292,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     const v = view;
     if (!v) return;
     const track = trackFor(v);
+    drawScenery(g, w, h, track);
 
     g.save();
     g.translate(w / 2, h / 2);
@@ -589,21 +440,38 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     g.restore();
   };
 
-  // Graph paper + track are baked into the static layer and rebuilt only when the camera moves.
-  const drawStaticLayer = (g: CanvasRenderingContext2D, w: number, h: number) => {
-    const v = view;
-    if (!v) return;
-    const track = trackFor(v);
-    g.save();
-    g.translate(w / 2, h / 2);
-    g.scale(zoom, zoom);
-    g.translate(-camX, -camY);
-    drawGraphGrid(g, w, h, track);
-    drawTrack(g, track);
-    g.restore();
+  // The track is baked twice: a soft whole-world image (once per track) under a sharp image of the current
+  // viewport. While the camera moves both are only transformed; the sharp one is re-baked when it settles.
+  let base: { track: Track; rect: Rect; canvas: HTMLCanvasElement } | null = null;
+  let sharp: { track: Track; rect: Rect; zoom: number; w: number; h: number; canvas: HTMLCanvasElement } | null = null;
+  let wheelTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const moving = () => camRaf !== 0 || wheelTimer !== null || (pointers.size > 0 && movedFar);
+
+  const drawScenery = (g: CanvasRenderingContext2D, w: number, h: number, track: Track) => {
+    if (!base || base.track !== track) {
+      const rect = trackBounds(track, 7);
+      base = { track, rect, canvas: bakeScene(track, rect, Math.min(32, Math.sqrt(1_400_000 / (rect.w * rect.h)))) };
+      sharp = null;
+    }
+    const rect = { x: camX - w / 2 / zoom, y: camY - h / 2 / zoom, w: w / zoom, h: h / zoom };
+    const stale =
+      !sharp || sharp.track !== track || sharp.w !== w || sharp.h !== h || Math.abs(sharp.zoom - zoom) > 1e-3 ||
+      Math.abs(sharp.rect.x - rect.x) > 1e-3 || Math.abs(sharp.rect.y - rect.y) > 1e-3;
+    if (stale && !moving()) {
+      const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+      sharp = { track, rect, zoom, w, h, canvas: bakeScene(track, rect, zoom * dpr, sharp?.canvas) };
+    }
+    g.fillStyle = PAPER;
+    g.fillRect(0, 0, w, h);
+    for (const layer of [base, sharp]) {
+      if (!layer || layer.track !== track) continue;
+      const r = layer.rect;
+      g.drawImage(layer.canvas, w / 2 + (r.x - camX) * zoom, h / 2 + (r.y - camY) * zoom, r.w * zoom, r.h * zoom);
+    }
   };
 
-  const pc = new PaperCanvas(wrap, draw, drawStaticLayer);
+  const pc = new PaperCanvas(wrap, draw);
 
   controls.append(
     mkBtn('+', 'Zoom in', () => {
@@ -695,7 +563,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
           targetCamY = camY;
           userPanned = true;
           hoverCand = -1;
-          pc.invalidateStatic();
+          pc.redraw();
         }
       } else if (pointers.size === 2) {
         const pts = Array.from(pointers.values());
@@ -712,7 +580,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         lastPinchDist = dist;
         lastPinchMid = mid;
         userPanned = true;
-        pc.invalidateStatic();
+        pc.redraw();
       }
       return;
     }
@@ -741,6 +609,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     }
     pointers.delete(e.pointerId);
     if (pointers.size === 0) tapPointerId = null;
+    pc.redraw();
   };
 
   const onPointerCancel = (e: PointerEvent) => {
@@ -760,7 +629,12 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     targetCamX = camX;
     targetCamY = camY;
     userPanned = true;
-    pc.invalidateStatic();
+    if (wheelTimer) clearTimeout(wheelTimer);
+    wheelTimer = setTimeout(() => {
+      wheelTimer = null;
+      pc.redraw();
+    }, 140);
+    pc.redraw();
   };
 
   pc.canvas.addEventListener('pointerdown', onPointerDown);
@@ -817,8 +691,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
       }
 
       view = v;
-      if (fresh) pc.invalidateStatic();
-      viewer = who;
+            viewer = who;
       canAct = act;
       if (!act) hoverCand = -1;
 
@@ -847,6 +720,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     },
     destroy() {
       cancelAnimationFrame(camRaf);
+      if (wheelTimer) clearTimeout(wheelTimer);
       pc.canvas.removeEventListener('pointerdown', onPointerDown);
       pc.canvas.removeEventListener('pointermove', onPointerMove);
       pc.canvas.removeEventListener('pointerup', onPointerUp);
