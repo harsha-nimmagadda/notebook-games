@@ -548,4 +548,34 @@ describe('Name, Place, Animal, Thing', () => {
       r.stop();
     });
   });
+
+  describe('report card', () => {
+    it('counts unique answers over finished rounds and tolerates their absence in a view', () => {
+      const settings = parseSettings({ rounds: 3, roundSec: 0 });
+      let s: NPATState = init(players(2), settings, 7, 0);
+      const L = s.letter;
+      const act = (seat: number, a: Parameters<typeof game.engine.apply>[2]) => {
+        s = game.engine.apply(s, seat, a, 1)!;
+      };
+      for (let round = 0; round < 3; round++) {
+        const l = s.letter;
+        // Name is shared; Place is unique for seat 0 only.
+        act(0, { t: 'submit', answers: { name: `${l}abc`, place: `${l}xyz` } });
+        act(1, { t: 'submit', answers: { name: `${l}abc` } });
+        act(0, { t: 'ready' });
+        act(1, { t: 'ready' });
+      }
+      expect(L).toHaveLength(1);
+      const v = game.engine.view(s, null);
+      expect(v.phase).toBe('gameover');
+      expect(v.uniques).toEqual([3, 0]);
+
+      const wire = JSON.parse(JSON.stringify(v)) as Record<string, unknown>;
+      expect(game.engine.parseView(wire)?.uniques).toEqual([3, 0]);
+      delete wire.uniques;
+      const old = game.engine.parseView(wire);
+      expect(old).not.toBeNull();
+      expect(old?.uniques).toBeUndefined();
+    });
+  });
 });

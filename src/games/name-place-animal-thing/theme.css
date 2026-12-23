@@ -1,0 +1,325 @@
+/* Name, Place, Animal, Thing: a pop quiz on a clipboard. Everything scoped to this game. */
+html[data-game="name-place-animal-thing"] {
+  --bg: #f7f1e1;
+  --panel: #fffef9;
+  --panel-2: #efe8d6;
+  --border: #8a7a62;
+  --text: #222222;
+  --dim: #4a4034;
+  --accent: #1b3fb6;
+  --red: #b3261e;
+  --type: 'Special Elite', 'American Typewriter', 'Courier New', monospace;
+  --hand: 'Kalam', 'Patrick Hand', 'Comic Sans MS', cursive;
+  --marker: 'Permanent Marker', 'Kalam', cursive;
+  background-color: #d9b98c;
+  background-image: repeating-linear-gradient(92deg, rgba(110, 70, 30, .08) 0 3px, transparent 3px 26px),
+    repeating-linear-gradient(88deg, rgba(255, 240, 210, .18) 0 9px, transparent 9px 61px);
+  background-repeat: repeat;
+}
+
+/* ---- shell chrome ---- */
+html[data-game="name-place-animal-thing"] .mbar {
+  background: #fffef9;
+  border-bottom: 2px solid #222;
+  box-shadow: 0 3px 8px -4px rgba(60, 35, 10, .45);
+}
+html[data-game="name-place-animal-thing"] .mbar-title h2 { font-family: var(--type); font-size: 1.15rem; }
+html[data-game="name-place-animal-thing"] .mbar-status { font-family: var(--type); font-size: .85rem; }
+html[data-game="name-place-animal-thing"] .strip .chip {
+  font-family: var(--hand);
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  background: #fffef9;
+  box-shadow: 1px 2px 3px rgba(60, 35, 10, .3);
+}
+html[data-game="name-place-animal-thing"] .strip .chip:nth-child(6n + 1) { --ink: #1b3fb6 !important; }
+html[data-game="name-place-animal-thing"] .strip .chip:nth-child(6n + 2) { --ink: #b3261e !important; }
+html[data-game="name-place-animal-thing"] .strip .chip:nth-child(6n + 3) { --ink: #11692f !important; }
+html[data-game="name-place-animal-thing"] .strip .chip:nth-child(6n + 4) { --ink: #6b1fa8 !important; }
+html[data-game="name-place-animal-thing"] .strip .chip:nth-child(6n + 5) { --ink: #a8420a !important; }
+html[data-game="name-place-animal-thing"] .strip .chip:nth-child(6n + 6) { --ink: #b0165c !important; }
+html[data-game="name-place-animal-thing"] .strip .chip.won { background: #f7c948; color: #222; border-color: #222; }
+html[data-game="name-place-animal-thing"] .btn {
+  font-family: var(--type);
+  border: 1.5px solid #222;
+  border-radius: 5px;
+  background: #fffef9;
+  color: #222;
+  box-shadow: 0 2px 0 rgba(34, 34, 34, .4);
+}
+html[data-game="name-place-animal-thing"] .btn.primary { background: #1b3fb6; border-color: #122a7c; color: #fff; }
+html[data-game="name-place-animal-thing"] .btn.danger { color: #9d1f18; border-color: #9d1f18; }
+html[data-game="name-place-animal-thing"] .btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+html[data-game="name-place-animal-thing"] .modal { background: #fffef9; border: 2px solid #222; border-radius: 5px; box-shadow: 0 14px 40px rgba(50, 30, 10, .45); }
+html[data-game="name-place-animal-thing"] .modal-head { border-bottom: 2px double #222; }
+html[data-game="name-place-animal-thing"] .modal-title { font-family: var(--type); }
+html[data-game="name-place-animal-thing"] .turn-banner {
+  top: 20%;
+  font-family: var(--marker);
+  font-weight: 400;
+  font-size: clamp(1.4rem, 6vw, 2.2rem);
+  background: #fffef9;
+  border: 3px solid var(--red);
+  color: var(--red);
+  border-radius: 4px;
+}
+html[data-game="name-place-animal-thing"] .curtain { background: #d9b98c; }
+html[data-game="name-place-animal-thing"] .curtain-card { background: #fffef9; border: 2px solid #222; border-radius: 5px; padding: 22px 16px; box-shadow: 0 8px 24px rgba(50, 30, 10, .4); font-family: var(--type); }
+html[data-game="name-place-animal-thing"] .curtain .dim { color: #4a4034; }
+html[data-game="name-place-animal-thing"] .gamepage-body > *,
+html[data-game="name-place-animal-thing"] .lobby-head,
+html[data-game="name-place-animal-thing"] .panel,
+html[data-game="name-place-animal-thing"] .slot,
+html[data-game="name-place-animal-thing"] .chat { background: #fffef9; border: 1.5px solid #8a7a62; border-radius: 5px; }
+html[data-game="name-place-animal-thing"] .gamepage-body > *,
+html[data-game="name-place-animal-thing"] .lobby-head { padding: 12px; flex-shrink: 0; }
+html[data-game="name-place-animal-thing"] .slot { border-top: 4px solid var(--c); }
+html[data-game="name-place-animal-thing"] .hint { color: #3a3128; }
+html[data-game="name-place-animal-thing"] .npat-hero { width: 150px; height: 150px; flex: none; transform: rotate(-3deg); filter: drop-shadow(2px 4px 5px rgba(50, 30, 10, .35)); }
+
+/* ---- desk and clipboard ---- */
+html[data-game="name-place-animal-thing"] .npat-desk {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 8px 10px;
+  font-family: var(--hand);
+  color: #222;
+  touch-action: pan-y;
+}
+html[data-game="name-place-animal-thing"] .npat-board {
+  position: relative;
+  max-width: 760px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 22px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(135deg, #b98758, #936238);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(60, 35, 10, .4);
+}
+html[data-game="name-place-animal-thing"] .npat-clip { position: absolute; top: -4px; left: 50%; transform: translateX(-50%); pointer-events: none; z-index: 3; }
+html[data-game="name-place-animal-thing"] .npat-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 14px 12px;
+  background: #fffef9;
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+
+/* ---- sheet ---- */
+html[data-game="name-place-animal-thing"] .npat-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 6px;
+  border-bottom: 3px double #222;
+  font-family: var(--type);
+}
+html[data-game="name-place-animal-thing"] .npat-letter-badge { display: flex; align-items: center; gap: 8px; }
+html[data-game="name-place-animal-thing"] .npat-letter-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border: 3px solid var(--red);
+  border-radius: 6px;
+  color: var(--red);
+  font-family: var(--marker);
+  font-size: 2rem;
+  transform: rotate(-4deg);
+}
+html[data-game="name-place-animal-thing"] .npat-timer-pill { font-variant-numeric: tabular-nums; text-align: right; }
+html[data-game="name-place-animal-thing"] .npat-timer-pill.urgent { color: var(--red); }
+html[data-game="name-place-animal-thing"] .npat-progress-bar-bg { height: 6px; flex: none; background: #e5ddc9; border-radius: 3px; overflow: hidden; }
+html[data-game="name-place-animal-thing"] .npat-progress-bar-fill { height: 100%; background: #1b3fb6; }
+html[data-game="name-place-animal-thing"] .npat-progress-bar-fill.danger { background: var(--red); }
+html[data-game="name-place-animal-thing"] .npat-input {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--hand);
+  font-size: 1.3rem;
+  border: 0;
+  border-bottom: 1.5px solid #6d82a8;
+  border-radius: 0;
+  background: transparent;
+  outline: none;
+  padding: 3px 2px;
+}
+html[data-game="name-place-animal-thing"] .npat-input:focus { border-bottom: 3px solid currentColor; padding-bottom: 1.5px; }
+html[data-game="name-place-animal-thing"] .npat-actions-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+html[data-game="name-place-animal-thing"] .npat-btn,
+html[data-game="name-place-animal-thing"] .npat-challenge-btn {
+  font-family: var(--type);
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1.5px solid #222;
+  border-radius: 5px;
+  background: #fffef9;
+  color: #222;
+  box-shadow: 0 2px 0 rgba(34, 34, 34, .4);
+}
+html[data-game="name-place-animal-thing"] .npat-btn:disabled { opacity: .5; }
+html[data-game="name-place-animal-thing"] .npat-btn-no { color: #9d1f18; border-color: #9d1f18; }
+html[data-game="name-place-animal-thing"] .npat-btn-ready { color: #11692f; border-color: #11692f; }
+html[data-game="name-place-animal-thing"] .npat-cell-invalid { text-decoration: line-through; }
+html[data-game="name-place-animal-thing"] .npat-active-challenge-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 2px dashed #a8420a; border-radius: 6px; background: #fff6e8; }
+html[data-game="name-place-animal-thing"] .npat-vote-btn-group { display: flex; gap: 10px; }
+
+/* ---- writing form ---- */
+html[data-game="name-place-animal-thing"] .npat-head-mid { flex: 1; min-width: 0; line-height: 1.2; }
+html[data-game="name-place-animal-thing"] .npat-head-mid .npat-timer-pill { text-align: left; font-size: .95rem; }
+html[data-game="name-place-animal-thing"] .npat-round { font-weight: 700; }
+html[data-game="name-place-animal-thing"] .npat-progress-bar-fill { width: 100%; transform-origin: left; transition: transform .2s linear; }
+html[data-game="name-place-animal-thing"] .npat-others { display: flex; flex-wrap: wrap; gap: 4px; }
+html[data-game="name-place-animal-thing"] .npat-others:empty { display: none; }
+html[data-game="name-place-animal-thing"] .npat-who { padding: 0 7px; border: 1px solid currentColor; border-radius: 3px; font-size: .9rem; line-height: 1.5; white-space: nowrap; }
+html[data-game="name-place-animal-thing"] .npat-form { display: flex; flex-direction: column; }
+html[data-game="name-place-animal-thing"] .npat-row { display: flex; align-items: flex-end; gap: 10px; min-height: 54px; padding: 4px 0; }
+html[data-game="name-place-animal-thing"] .npat-row-label { flex: none; width: 5.2em; padding-bottom: 7px; font-family: var(--type); font-size: 1rem; }
+html[data-game="name-place-animal-thing"] .npat-row .npat-input { flex: 1; height: 44px; }
+html[data-game="name-place-animal-thing"] .npat-row-final { flex: 1; min-width: 0; overflow-wrap: anywhere; border-bottom: 1.5px solid #6d82a8; font-size: 1.3rem; }
+html[data-game="name-place-animal-thing"] .npat-handed { font-family: var(--type); color: #11692f; }
+html[data-game="name-place-animal-thing"] .npat-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: auto;
+  padding: 6px 0 2px;
+  background: #fffef9;
+}
+html[data-game="name-place-animal-thing"] .npat-hint { flex: 1; min-width: 0; font-family: var(--type); font-size: .85rem; color: #4a4034; }
+html[data-game="name-place-animal-thing"] .npat-stop {
+  min-width: 132px;
+  min-height: 52px;
+  border: 3px solid #6e120d;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 30%, #d8433a, #b3261e 60%, #8f1c16);
+  color: #fff;
+  font-family: var(--marker);
+  font-size: 1.6rem;
+  letter-spacing: .06em;
+  box-shadow: 0 5px 0 #6e120d, 0 7px 10px rgba(60, 20, 10, .35);
+  margin-bottom: 5px;
+}
+html[data-game="name-place-animal-thing"] .npat-stop[aria-disabled="true"] { background: #e6dfd0; border-color: #6a5f50; color: #4a4034; box-shadow: 0 3px 0 #6a5f50; }
+html[data-game="name-place-animal-thing"] .npat-stop:active:not([aria-disabled="true"]) { transform: translateY(4px); box-shadow: 0 1px 0 #6e120d; }
+
+/* Keyboard open on a phone: drop the shell chrome, tighten the sheet, fit the visible viewport. */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 560px) {
+  html.npat-typing[data-game="name-place-animal-thing"] .mbar,
+  html.npat-typing[data-game="name-place-animal-thing"] .strip { display: none; }
+  html.npat-typing[data-game="name-place-animal-thing"] .match { height: var(--npat-vvh, 100dvh); }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-desk { padding: 2px 4px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-board { padding: 3px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-clip,
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-hint { display: none; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-container { padding: 4px 10px; gap: 3px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-header-bar { padding-bottom: 2px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-letter-stamp { width: 36px; height: 36px; font-size: 1.4rem; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-head-mid { display: flex; flex-wrap: wrap; column-gap: 10px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-others { flex-wrap: nowrap; overflow: hidden; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-who { font-size: .78rem; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-row { min-height: 45px; padding: 0; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-row .npat-input { height: 40px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-footer { padding-top: 2px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-stop { min-height: 44px; }
+}
+
+/* ---- letter reveal and STOP ---- */
+html[data-game="name-place-animal-thing"] .npat-letter-stamp.rolling { opacity: .7; transform: none; }
+html[data-game="name-place-animal-thing"] .npat-letter-stamp.stamped { animation: npat-stamp .2s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes npat-stamp { from { transform: rotate(-16deg) scale(1.9); opacity: .2; } }
+html[data-game="name-place-animal-thing"] .npat-head-mid .npat-timer-pill.stopped { display: inline-block; padding: 1px 8px; border-radius: 4px; background: var(--red); color: #fff; font-family: var(--marker); font-size: 1.05rem; }
+html[data-game="name-place-animal-thing"] .npat-stopped-by { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--red); font-family: var(--marker); border: 2px solid var(--red); border-radius: 4px; padding: 0 8px; transform: rotate(-4deg); }
+html[data-game="name-place-animal-thing"] .npat-container.npat-slam { animation: npat-slam .36s ease-out; }
+@keyframes npat-slam {
+  20% { transform: translate(-6px, 3px) rotate(-.6deg); }
+  45% { transform: translate(5px, -2px) rotate(.5deg); }
+  70% { transform: translate(-3px, 1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="name-place-animal-thing"] .npat-container.npat-slam,
+  html[data-game="name-place-animal-thing"] .npat-letter-stamp.stamped { animation: none; }
+}
+
+/* ---- grading ---- */
+html[data-game="name-place-animal-thing"] .npat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+html[data-game="name-place-animal-thing"] .npat-card { min-width: 0; border: 1.5px solid #222; border-radius: 4px; padding: 4px 10px; }
+html[data-game="name-place-animal-thing"] .npat-card h3 { font-family: var(--type); font-size: 1.05rem; border-bottom: 3px double #222; padding: 2px 0; }
+html[data-game="name-place-animal-thing"] .npat-answer { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid #a9bad6; }
+html[data-game="name-place-animal-thing"] .npat-answer:last-child { border-bottom: 0; }
+html[data-game="name-place-animal-thing"] .npat-answer-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+html[data-game="name-place-animal-thing"] .npat-answer small { font-family: var(--type); font-size: .8rem; color: #4a4034; }
+html[data-game="name-place-animal-thing"] .npat-word { font-size: 1.35rem; overflow-wrap: anywhere; }
+html[data-game="name-place-animal-thing"] .npat-cell-invalid { text-decoration-color: #d62828; text-decoration-thickness: 2px; }
+html[data-game="name-place-animal-thing"] .npat-mark { display: flex; align-items: center; gap: 4px; color: var(--red); font-family: var(--marker); font-size: 1.3rem; transform: rotate(-4deg); }
+html[data-game="name-place-animal-thing"] .npat-mark .npat-ico { width: 22px; height: 22px; }
+html[data-game="name-place-animal-thing"] .npat-ico svg,
+html[data-game="name-place-animal-thing"] .npat-star svg { width: 100%; height: 100%; display: block; }
+html[data-game="name-place-animal-thing"] .npat-star { width: 30px; height: 30px; transform: rotate(12deg); }
+html[data-game="name-place-animal-thing"] .npat-mark.fresh { animation: npat-write .24s ease-out var(--delay) both; }
+html[data-game="name-place-animal-thing"] .npat-mark.fresh .npat-star { animation: npat-sticker .26s cubic-bezier(.3, 1.6, .5, 1) calc(var(--delay) + 120ms) both; }
+@keyframes npat-write { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { clip-path: inset(-20% -20% -20% 0); } }
+@keyframes npat-sticker { from { opacity: 0; transform: rotate(-30deg) scale(2.2); } }
+html[data-game="name-place-animal-thing"] .npat-meta { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; font-family: var(--type); font-size: .85rem; color: #4a4034; }
+html[data-game="name-place-animal-thing"] .npat-ico { display: inline-block; width: 20px; height: 20px; flex: none; }
+html[data-game="name-place-animal-thing"] .npat-btn,
+html[data-game="name-place-animal-thing"] .npat-challenge-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+html[data-game="name-place-animal-thing"] .npat-challenge-btn { flex: none; min-height: 40px; margin: 2px 0; font-size: .85rem; }
+html[data-game="name-place-animal-thing"] .npat-challenge-btn:disabled { opacity: .45; }
+html[data-game="name-place-animal-thing"] .npat-active-challenge-card { position: sticky; top: 0; z-index: 4; box-shadow: 0 6px 12px rgba(60, 35, 10, .3); }
+html[data-game="name-place-animal-thing"] .npat-vote-btn-group .npat-btn { flex: 1; }
+html[data-game="name-place-animal-thing"] .npat-votes { font-family: var(--type); font-size: .85rem; }
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="name-place-animal-thing"] .npat-mark.fresh,
+  html[data-game="name-place-animal-thing"] .npat-mark.fresh .npat-star { animation: none; }
+}
+
+/* ---- coach marks ---- */
+html[data-game="name-place-animal-thing"] .npat-help { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 1.5px solid #222; background: #fffef9; color: #1b3fb6; font-family: var(--type); font-size: 1.15rem; }
+html[data-game="name-place-animal-thing"] .npat-coach {
+  position: absolute;
+  left: 50%;
+  bottom: 90px;
+  z-index: 8;
+  width: min(92%, 370px);
+  transform: translateX(-50%) rotate(-1deg);
+  padding: 12px 14px 10px;
+  background: #fff3a8;
+  color: #222;
+  border: 1.5px solid #8a7a20;
+  border-radius: 3px;
+  box-shadow: 3px 6px 14px rgba(50, 30, 10, .45);
+  font-family: var(--hand);
+  font-size: 1.1rem;
+  line-height: 1.25;
+}
+html[data-game="name-place-animal-thing"] .npat-coach-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+html[data-game="name-place-animal-thing"] .npat-coach-row span { flex: 1; font-family: var(--type); font-size: .85rem; }
+html[data-game="name-place-animal-thing"] .npat-coach-row button { min-height: 40px; min-width: 64px; padding: 4px 12px; font-family: var(--type); border: 1.5px solid #222; border-radius: 5px; background: #fffef9; color: #222; }
+html[data-game="name-place-animal-thing"] .npat-coach-row button.primary { background: #1b3fb6; border-color: #122a7c; color: #fff; }
+html.npat-typing[data-game="name-place-animal-thing"] .npat-coach { display: none; }
+
+/* ---- report card ---- */
+html[data-game="name-place-animal-thing"] .npat-report { margin: 8px 0; font-family: var(--type); color: #222; }
+html[data-game="name-place-animal-thing"] .npat-report ul { list-style: none; margin: 0; padding: 0; }
+html[data-game="name-place-animal-thing"] .npat-report li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #a9bad6; }
+html[data-game="name-place-animal-thing"] .npat-report-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+html[data-game="name-place-animal-thing"] .npat-report-who b { font-family: var(--hand); font-size: 1.25rem; overflow-wrap: anywhere; }
+html[data-game="name-place-animal-thing"] .npat-report-who span { font-size: .85rem; color: #4a4034; }
+html[data-game="name-place-animal-thing"] .npat-grade { flex: none; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border: 3px solid var(--red); border-radius: 50%; color: var(--red); font-family: var(--marker); font-size: 1.4rem; transform: rotate(-8deg); }
+html[data-game="name-place-animal-thing"] .npat-report p { margin: 6px 0 0; font-size: .8rem; color: #4a4034; text-align: center; }
