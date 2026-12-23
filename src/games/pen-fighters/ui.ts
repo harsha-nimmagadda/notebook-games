@@ -5,11 +5,11 @@
 import { PaperCanvas } from '../../paper/canvas';
 import {
   penColor,
-  penText,
 } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
+import { chipCss } from './chips';
 import { aimFromDrag, drawAim, type Aim } from './aim';
 import { burstImpacts, drawBursts, drawFall, exitMotion, posesAt, shakeAt, type FxEnv } from './playback';
 import { FALL_MS, buildTimeline, type Timeline } from './replay';
@@ -53,6 +53,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   const wrap = document.createElement('div');
   wrap.className = 'pf-wrap';
   wrap.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
+  const chipStyle = document.createElement('style');
+  wrap.append(chipStyle);
   ctx.mount.append(wrap);
 
   const dpr = () => Math.min(2, window.devicePixelRatio || 1);
@@ -207,25 +209,28 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
     g.restore();
 
-    // Screen-space text (always upright, readable at any scale)
+    // Flick counter, in screen space.
     const suddenDeath = v.moves >= v.suddenDeathAt;
-    const badge = suddenDeath ? 'SUDDEN DEATH · Desk shrinking!' : `Flick ${v.moves} · sudden death after ${v.suddenDeathAt}`;
-    penText(g, badge, w / 2, TEXT_BAND / 2 + 2, {
-      size: 13,
-      color: suddenDeath ? '#ff8a7a' : '#fff3d6',
-      seed: 5,
-    });
-    if (canAct && !drag && v.moves < 3) {
-      penText(g, 'Drag back from your pen to flick · ends add spin!', w / 2, h - TEXT_BAND / 2 - 2, {
-        size: 13,
-        color: '#fff3d6',
-        alpha: 0.9,
-        seed: 88,
-      });
-    }
+    const badge = suddenDeath ? 'SUDDEN DEATH! THE DESK IS SHRINKING' : `FLICK ${v.moves}  ·  SUDDEN DEATH AT ${v.suddenDeathAt}`;
+    g.save();
+    g.font = `${suddenDeath ? 17 : 14}px 'Bangers', 'Impact', sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.letterSpacing = '1px';
+    g.fillStyle = suddenDeath ? '#ff8a7a' : '#fff3d6';
+    g.fillText(badge, w / 2, TEXT_BAND / 2 + 2, w - 16);
+    g.restore();
   };
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
+
+  // Canvas text and the cached obstacle labels need the web fonts: repaint once they are in.
+  let gone = false;
+  void Promise.all([document.fonts?.load("20px 'Bangers'"), document.fonts?.load("800 9px 'Baloo 2'")])
+    .then(() => {
+      if (!gone) pc.invalidateStatic();
+    })
+    .catch(() => undefined);
 
   /** Project a world point onto viewer's pen capsule; returns grab info if close enough. */
   const hitActivePen = (wx: number, wy: number, scale: number, v: PFView, seat: Seat): { hit: number; gx: number; gy: number } | null => {
@@ -348,6 +353,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
       const key = `${v.initHw},${v.hw},${v.hh},${v.moves >= v.suddenDeathAt}`;
       view = v;
+      const css = chipCss(v.pens.map((p) => p.lives), v.maxLives);
+      if (chipStyle.textContent !== css) chipStyle.textContent = css;
       if (key !== staticKey) {
         staticKey = key;
         pc.invalidateStatic();
@@ -362,6 +369,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       pc.redraw();
     },
     destroy() {
+      gone = true;
       pc.canvas.removeEventListener('pointerdown', onDown);
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerup', onUp);
