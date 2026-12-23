@@ -65,12 +65,43 @@ export interface FallEvent {
   y: number;
 }
 
+/** A recorded collision, for presentation only. `b` is the other seat, or -1 eraser / -2 ruler. */
+export interface Impact {
+  t: number;
+  x: number;
+  y: number;
+  /** Closing speed along the contact normal (px/s). */
+  s: number;
+  a: number;
+  b: number;
+}
+
+export type Contact = Omit<Impact, 't'>;
+
+export const MAX_IMPACTS = 16;
+const MIN_IMPACT_SPEED = 25;
+
 export interface SimResult {
   pens: PenBody[];
   frames: Keyframe[];
   hits: number[];
   falls: FallEvent[];
+  impacts: Impact[];
   durMs: number;
+}
+
+/** Approach speed of body B toward A at contact point (cx, cy), read before the impulse is applied. */
+function closingSpeed(
+  a: PenBody,
+  b: { x: number; y: number; vx: number; vy: number; omega: number },
+  nx: number,
+  ny: number,
+  cx: number,
+  cy: number,
+): number {
+  const rvx = b.vx - b.omega * (cy - b.y) - (a.vx - a.omega * (cy - a.y));
+  const rvy = b.vy + b.omega * (cx - b.x) - (a.vy + a.omega * (cx - a.x));
+  return -(rvx * nx + rvy * ny);
 }
 
 export const DT = 1 / 120;
@@ -584,6 +615,7 @@ export function stepWorld(
   obstacles: readonly Obstacle[],
   dt: number,
   applyFriction = true,
+  contacts?: Contact[],
 ): { collided: boolean } {
   let collided = false;
   for (const p of pens) {
@@ -650,7 +682,9 @@ export function stepWorld(
         invMass: 1 / PEN_MASS,
         invInertia: 1 / PEN_INERTIA,
       };
+      const speed = contacts ? closingSpeed(a, dynB, nx, ny, cx, cy) : 0;
       if (resolveRigidImpulse(a, dynB, nx, ny, cx, cy, PEN_RESTITUTION, IMPACT_FRICTION)) {
+        contacts?.push({ x: cx, y: cy, s: speed, a: a.seat, b: b.seat });
         b.vx = dynB.vx;
         b.vy = dynB.vy;
         b.omega = dynB.omega;
@@ -672,7 +706,9 @@ export function stepWorld(
         p.y += hit.ny * push;
       }
       const staticB = { x: o.x, y: o.y, vx: 0, vy: 0, omega: 0, invMass: 0, invInertia: 0 };
+      const speed = contacts ? closingSpeed(p, staticB, -hit.nx, -hit.ny, hit.cx, hit.cy) : 0;
       if (resolveRigidImpulse(p, staticB, -hit.nx, -hit.ny, hit.cx, hit.cy, o.restitution, IMPACT_FRICTION)) {
+        contacts?.push({ x: hit.cx, y: hit.cy, s: speed, a: p.seat, b: o.kind === 'eraser' ? -1 : -2 });
         collided = true;
       }
     }
@@ -737,7 +773,7 @@ export function simulateFlick(
   const pens = clonePens(initialPens);
   const mover = pens[seat];
   if (!mover || !mover.onDesk) {
-    return { pens, frames: [], hits: [], falls: [], durMs: 0 };
+    return { pens, frames: [], hits: [], falls: [], impacts: [], durMs: 0 };
   }
 
   applyFlickImpulse(mover, flick);
@@ -745,6 +781,8 @@ export function simulateFlick(
   const frames: Keyframe[] = record ? [captureFrame(pens, 0)] : [];
   const hits: number[] = [];
   const falls: FallEvent[] = [];
+  const impacts: Impact[] = [];
+  const contacts: Contact[] | undefined = record ? [] : undefined;
   let lastHitT = -100;
   let lastStep = 0;
 
@@ -760,9 +798,13 @@ export function simulateFlick(
     const subs = clamp(Math.ceil((fastest * DT) / MAX_STEP_TRAVEL), 1, MAX_SUBSTEPS);
     let collided = false;
     for (let k = 0; k < subs; k++) {
-      if (stepWorld(pens, obstacles, DT / subs, true).collided) collided = true;
+      if (stepWorld(pens, obstacles, DT / subs, true, contacts).collided) collided = true;
     }
     const tMs = Math.round(step * DT * 1000);
+    if (contacts) {
+      for (const c of contacts) addImpact(impacts, tMs, c);
+      contacts.length = 0;
+    }
 
     if (record && collided && tMs - lastHitT >= 60 && hits.length < 24) {
       hits.push(tMs);
@@ -803,5 +845,22 @@ export function simulateFlick(
   }
 
   const durMs = Math.round(lastStep * DT * 1000);
-  return { pens, frames, hits, falls, durMs };
+  // Keep only the strongest few, in time order.
+  impacts.sort((u, v) => v.s - u.s || u.t - v.t);
+  impacts.length = Math.min(impacts.length, MAX_IMPACTS);
+  impacts.sort((u, v) => u.t - v.t);
+  return { pens, frames, hits, falls, impacts, durMs };
+}
+
+/** Record a contact, folding repeated touches of the same pair within 90 ms into the strongest one. */
+function addImpact(list: Impact[], t: number, c: Contact): void {
+  if (c.s < MIN_IMPACT_SPEED) return;
+  const s = Math.round(Math.min(5000, c.s));
+  for (let i = list.length - 1; i >= 0 && t - list[i]!.t < 90; i--) {
+    const o = list[i]!;
+    if (o.a !== c.a || o.b !== c.b) continue;
+    if (s > o.s) list[i] = { ...o, s };
+    return;
+  }
+  list.push({ t, x: round1(c.x), y: round1(c.y), s, a: c.a, b: c.b });
 }

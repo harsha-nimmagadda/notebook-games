@@ -1,0 +1,410 @@
+/* Pen Fighters: "Desk Duel" comic look. Every rule is scoped to this game. */
+html[data-game="pen-fighters"] {
+  --bg: #ffedc2;
+  --bg-2: #fffaf0;
+  --panel: #fffaf0;
+  --panel-2: #ffe7a8;
+  --border: #1d1a16;
+  --text: #1d1a16;
+  --dim: #55493a;
+  --accent: #c41f12;
+  --accent-ink: #ffffff;
+  --pf-ink: #1d1a16;
+  --pf-title: 'Bangers', 'Impact', sans-serif;
+  --font: 'Baloo 2', 'Trebuchet MS', sans-serif;
+  --radius: 12px;
+}
+
+html[data-game="pen-fighters"] body {
+  background: radial-gradient(rgba(196, 110, 20, 0.16) 1.6px, transparent 2px) 0 0 / 14px 14px, #ffedc2;
+  font-weight: 600;
+}
+
+html[data-game="pen-fighters"] :is(.mbar-title h2, .modal-title, .sub, .curtain-big, .game-name, .room-code, .big-main) {
+  font-family: var(--pf-title);
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  color: var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .mbar {
+  background: #ffd60a;
+  border-bottom: 3px solid var(--pf-ink);
+  padding-bottom: 6px;
+}
+
+html[data-game="pen-fighters"] .mbar-title h2 {
+  font-size: 1.75rem;
+}
+
+html[data-game="pen-fighters"] :is(.mbar-status, .mbar-status.my-turn) {
+  color: var(--pf-ink);
+  font-size: 0.95rem;
+  line-height: 1.2;
+}
+
+html[data-game="pen-fighters"] .icon-btn {
+  background: #fffaf0;
+  color: var(--pf-ink);
+  border: 2px solid var(--pf-ink);
+  box-shadow: 2px 2px 0 var(--pf-ink);
+}
+
+/* Player chips. Lives are drawn as pen caps by ui.ts (a small generated stylesheet). */
+html[data-game="pen-fighters"] .strip {
+  background: #2c2230;
+  border-bottom: 3px solid var(--pf-ink);
+  padding: 6px 8px 7px;
+}
+
+html[data-game="pen-fighters"] .strip .chip {
+  min-height: 30px;
+  padding: 2px 10px;
+  gap: 7px;
+  background: #fffaf0;
+  color: var(--pf-ink);
+  border: 2px solid var(--pf-ink);
+  border-left: 8px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 #000;
+  font-family: var(--font);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+html[data-game="pen-fighters"] .strip .chip.active {
+  background: #ffd60a;
+  transform: translateY(-1px) rotate(-1.5deg);
+  box-shadow: 3px 4px 0 #000;
+}
+
+html[data-game="pen-fighters"] .strip .chip.won {
+  background: #ffd60a;
+  color: var(--pf-ink);
+  outline: 3px solid #fff;
+}
+
+html[data-game="pen-fighters"] :is(.btn, .seg) {
+  border: 2.5px solid var(--pf-ink);
+  border-radius: 10px;
+  background: #fffaf0;
+  color: var(--pf-ink);
+  box-shadow: 3px 3px 0 var(--pf-ink);
+  font-weight: 800;
+}
+
+html[data-game="pen-fighters"] .btn:hover:not(:disabled) {
+  background: #ffe7a8;
+  border-color: var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .btn.primary,
+html[data-game="pen-fighters"] .btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--pf-ink);
+  box-shadow: 3px 3px 0 var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .btn.primary .big-main {
+  color: #fff;
+}
+
+html[data-game="pen-fighters"] .big-main {
+  font-size: 1.35rem;
+}
+
+html[data-game="pen-fighters"] .big-sub {
+  opacity: 0.92;
+}
+
+html[data-game="pen-fighters"] :is(.btn, .seg):active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .seg.on {
+  background: #ffd60a;
+  color: var(--pf-ink);
+  border-color: var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] :is(.panel, .slot) {
+  background: #fffaf0;
+  border: 2.5px solid var(--pf-ink);
+  box-shadow: 4px 4px 0 rgba(29, 26, 22, 0.85);
+}
+
+html[data-game="pen-fighters"] .slot {
+  border-top: 7px solid var(--ink);
+}
+
+html[data-game="pen-fighters"] .modal {
+  background: #fffaf0;
+  border: 3px solid var(--pf-ink);
+  border-radius: 14px;
+  box-shadow: 7px 8px 0 rgba(0, 0, 0, 0.55);
+}
+
+html[data-game="pen-fighters"] .modal-head {
+  background: #ffd60a;
+  border-bottom: 3px solid var(--pf-ink);
+  border-radius: 10px 10px 0 0;
+  padding-bottom: 10px;
+}
+
+html[data-game="pen-fighters"] .modal-title {
+  font-size: 1.8rem;
+}
+
+html[data-game="pen-fighters"] .turn-banner {
+  background: #ffd60a;
+  color: var(--pf-ink);
+  border: 3px solid var(--pf-ink);
+  border-left: 14px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 5px 6px 0 rgba(0, 0, 0, 0.6);
+  font-family: var(--pf-title);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+html[data-game="pen-fighters"] .curtain {
+  background: var(--bg);
+}
+
+html[data-game="pen-fighters"] .gamepage .rules {
+  font-weight: 600;
+  color: var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .pf-hero {
+  width: min(190px, 100%);
+  aspect-ratio: 4 / 3;
+  flex: none;
+  transform: rotate(-2deg);
+  filter: drop-shadow(5px 6px 0 rgba(29, 26, 22, 0.8));
+}
+
+@media (max-width: 480px) {
+  html[data-game="pen-fighters"] .mbar-title h2 {
+    font-size: 1.4rem;
+  }
+
+  html[data-game="pen-fighters"] .strip {
+    gap: 5px;
+    padding: 4px 6px 5px;
+  }
+
+  html[data-game="pen-fighters"] .strip .chip {
+    min-height: 26px;
+    padding: 0 7px;
+    gap: 5px;
+    border-left-width: 6px;
+    font-size: 0.82rem;
+  }
+
+  html[data-game="pen-fighters"] .strip .chip-name {
+    max-width: 9ch;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="pen-fighters"] .mbar {
+    padding-top: calc(3px + env(safe-area-inset-top));
+    padding-bottom: 3px;
+  }
+
+  html[data-game="pen-fighters"] .mbar-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  html[data-game="pen-fighters"] .mbar-title h2 {
+    font-size: 1.25rem;
+  }
+
+  html[data-game="pen-fighters"] .strip {
+    padding: 3px 6px 4px;
+  }
+
+  html[data-game="pen-fighters"] .strip .chip {
+    min-height: 22px;
+    padding: 0 7px;
+    font-size: 0.8rem;
+  }
+}
+
+/* Play area, coach marks and the "?" button. */
+html[data-game="pen-fighters"] .pf-wrap {
+  position: relative;
+}
+
+html[data-game="pen-fighters"] .pf-coach {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%) rotate(-0.8deg);
+  z-index: 4;
+  width: min(92%, 360px);
+  padding: 10px 14px;
+  background: #fffaf0;
+  color: var(--pf-ink);
+  border: 3px solid var(--pf-ink);
+  border-radius: 12px;
+  box-shadow: 5px 6px 0 rgba(0, 0, 0, 0.55);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+html[data-game="pen-fighters"] .pf-coach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+html[data-game="pen-fighters"] .pf-coach-row span {
+  flex: 1;
+  font-family: var(--pf-title);
+}
+
+html[data-game="pen-fighters"] :is(.pf-coach-row button, .pf-help) {
+  min-height: 40px;
+  min-width: 64px;
+  padding: 2px 12px;
+  border: 2.5px solid var(--pf-ink);
+  border-radius: 9px;
+  background: #fffaf0;
+  color: var(--pf-ink);
+  font: 800 0.95rem var(--font);
+}
+
+html[data-game="pen-fighters"] .pf-coach-row button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+html[data-game="pen-fighters"] .pf-help {
+  position: absolute;
+  right: 3px;
+  top: 2px;
+  z-index: 3;
+  min-width: 36px;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  background: #ffd60a;
+  font-family: var(--pf-title);
+  font-weight: 400;
+  font-size: 1.3rem;
+}
+
+/* Results panel. */
+html[data-game="pen-fighters"] .pf-results table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  color: var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .pf-results th {
+  font-family: var(--pf-title);
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  text-align: center;
+  border-bottom: 3px solid var(--pf-ink);
+}
+
+html[data-game="pen-fighters"] .pf-results td {
+  padding: 3px 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid rgba(29, 26, 22, 0.25);
+}
+
+html[data-game="pen-fighters"] .pf-results .pf-name {
+  text-align: left;
+  font-weight: 800;
+  border-left: 7px solid var(--ink);
+  max-width: 11ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html[data-game="pen-fighters"] .pf-results tr.won {
+  background: #ffd60a;
+}
+
+html[data-game="pen-fighters"] .pf-replay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-game="pen-fighters"] .pf-replay canvas {
+  max-width: 100%;
+  height: auto;
+  border: 3px solid var(--pf-ink);
+  border-radius: 8px;
+}
+
+/* Short landscape: title and players move into a side column so the desk gets the full height. */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="pen-fighters"] .match {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  html[data-game="pen-fighters"] .match .mbar {
+    grid-column: 1;
+    grid-row: 1;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-left: calc(6px + env(safe-area-inset-left));
+    padding-right: 6px;
+    border-right: 3px solid var(--pf-ink);
+  }
+
+  html[data-game="pen-fighters"] .match .mbar-title {
+    order: 1;
+    flex-basis: 100%;
+    display: block;
+  }
+
+  html[data-game="pen-fighters"] .match .mbar-btns {
+    margin-left: auto;
+  }
+
+  html[data-game="pen-fighters"] .match .strip {
+    grid-column: 1;
+    grid-row: 2;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
+    overflow-y: auto;
+    min-height: 0;
+    padding-left: calc(6px + env(safe-area-inset-left));
+    border-right: 3px solid var(--pf-ink);
+    border-bottom: 0;
+  }
+
+  html[data-game="pen-fighters"] .match .strip .chip {
+    flex: none;
+    justify-content: space-between;
+  }
+
+  html[data-game="pen-fighters"] .match .stage-wrap {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    min-width: 0;
+  }
+}

@@ -1,45 +1,31 @@
 /**
- * Pen Fighters canvas UI: open notebook desk, ballpoint pens, drag-back aim preview,
- * and deterministic keyframe replay with collision/fall effects.
+ * Pen Fighters canvas UI: the school desk, six toy pens, slingshot aiming and the deterministic keyframe
+ * replay with its effects.
  */
 import { PaperCanvas } from '../../paper/canvas';
-import {
-  HAND_FONT,
-  MARGIN,
-  PENCIL,
-  PENCIL_LIGHT,
-  RULE,
-  penColor,
-  penDot,
-  penLine,
-  penSoft,
-  penText,
-} from '../../paper/pen';
+import { penColor } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
+import { deskLayout, paintDesk, screenVec } from './desk';
+import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
+import { chipCss } from './chips';
+import { addCoach } from './coach';
+import { aimFromDrag, drawAim, type Aim } from './aim';
+import { burstImpacts, drawBursts, drawFall, exitMotion, posesAt, shakeAt, type FxEnv } from './playback';
+import { FALL_MS, buildTimeline, type Timeline } from './replay';
+import { sounds } from './sounds';
 import type { PFAction, PFSettings, PFView } from './engine';
-import {
-  MIN_POWER,
-  PEN_HALF_LEN,
-  PEN_RADIUS,
-  clamp,
-  wrapAngle,
-  type Keyframe,
-  type Obstacle,
-} from './physics';
-
-const MAX_DRAG_WORLD = 110;
-const CANCEL_DRAG_PX = 8;
+import { PEN_HALF_LEN, PEN_RADIUS, clamp, type Impact } from './physics';
 
 interface DragState {
   pointerId: number;
   hit: number;
   gx: number;
   gy: number;
-  px: number;
-  py: number;
-  angle: number;
-  power: number;
-  valid: boolean;
+  /** Touch-down point in canvas px. */
+  sx: number;
+  sy: number;
+  aim: Aim;
+  armed: boolean;
 }
 
 export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
@@ -50,33 +36,31 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
   let activeReplayId = -1;
   let replayStart = 0;
-  let replayDone = true;
-  let playedHits = new Set<number>();
-  let playedFalls = new Set<number>();
+  let timeline: Timeline | null = null;
+  let bursts: Impact[] = [];
+  const played = new Set<string>();
+  /** Pens sawn off by sudden death after a flick: dropped locally. */
+  let sawnOff: { seat: number; x: number; y: number; a: number; omega: number; at: number }[] = [];
   const respawnAt = new Map<number, number>();
   let hoverPen = false;
 
   const wrap = document.createElement('div');
   wrap.className = 'pf-wrap';
   wrap.style.cssText = 'flex:1;min-height:0;display:flex;flex-direction:column;';
+  const chipStyle = document.createElement('style');
+  wrap.append(chipStyle);
   ctx.mount.append(wrap);
 
+  const dpr = () => Math.min(2, window.devicePixelRatio || 1);
   /** True when the desk is drawn rotated 90 degrees (tall portrait screens), so it fills a phone. */
   let rotated = false;
+  const reducedQuery = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const motion = () => !reducedQuery?.matches;
   let curScale = 1;
-  /** Screen space kept free at the top / bottom for the badge and hint text. */
-  const TEXT_BAND = 26;
+  /** Screen space kept free at the top for the flick counter. */
+  const TEXT_BAND = 22;
 
-  const layout = (w: number, h: number, v: PFView) => {
-    const padWorld = 26;
-    const worldW = v.initHw * 2 + padWorld * 2;
-    const worldH = v.initHh * 2 + padWorld * 2;
-    const availH = Math.max(1, h - TEXT_BAND * 2);
-    const flat = Math.min(w / worldW, availH / worldH);
-    const turned = Math.min(w / worldH, availH / worldW);
-    const rot = turned > flat * 1.08;
-    return { scale: rot ? turned : flat, cx: w / 2, cy: h / 2, rot };
-  };
+  const layout = (w: number, h: number, v: PFView) => deskLayout(w, h, v, TEXT_BAND);
 
   const toWorld = (sx: number, sy: number, v: PFView) => {
     const { scale, cx, cy, rot } = layout(pc.w, pc.h, v);
@@ -96,517 +80,154 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
   let staticKey = '';
   const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
-    const v = view;
-    if (!v) return;
-    const l = layout(w, h, v);
-    g.save();
-    g.translate(l.cx, l.cy);
-    if (l.rot) g.rotate(Math.PI / 2);
-    g.scale(l.scale, l.scale);
-    drawNotebook(g, v);
-    g.restore();
+    if (view) paintDesk(g, w, h, view, layout(w, h, view));
   };
 
-  const samplePose = (v: PFView, elapsed: number): { poses: ({ x: number; y: number; a: number } | null)[]; done: boolean } => {
-    const frames = v.frames;
-    if (!v.replaying || frames.length === 0) {
-      return {
-        poses: v.pens.map((p) => (p.onDesk ? { x: p.x, y: p.y, a: p.a } : null)),
-        done: true,
-      };
+  /** Fire each timed sound / buzz once. */
+  const cue = (key: string, at: number, wall: number, fn: () => void) => {
+    if (wall >= at && !played.has(key)) {
+      played.add(key);
+      // A tab coming back from the background shouldn't play the whole backlog at once.
+      if (wall - at < 250) fn();
     }
-    const last = frames[frames.length - 1]!;
-    if (elapsed >= last.t) {
-      return {
-        poses: last.p.map((item) => (item ? { x: item[0], y: item[1], a: item[2] } : null)),
-        done: elapsed >= v.replayDurMs,
-      };
-    }
-    let idx = 0;
-    while (idx + 1 < frames.length && frames[idx + 1]!.t <= elapsed) idx++;
-    const f0: Keyframe = frames[idx]!;
-    const f1: Keyframe = frames[Math.min(frames.length - 1, idx + 1)]!;
-    const span = Math.max(1, f1.t - f0.t);
-    const u = clamp((elapsed - f0.t) / span, 0, 1);
+  };
 
-    const poses = f0.p.map((p0, i) => {
-      const p1 = f1.p[i];
-      if (!p0) return null;
-      if (!p1) return { x: p0[0], y: p0[1], a: p0[2] };
-      return {
-        x: p0[0] + (p1[0] - p0[0]) * u,
-        y: p0[1] + (p1[1] - p0[1]) * u,
-        a: p0[2] + (p1[2] - p0[2]) * u,
-      };
+  const replayCues = (v: PFView, tl: Timeline, wall: number) => {
+    cue('flick', 0, wall, () => {
+      // Flick strength, read back from how far the pen moved in the first frame.
+      const a = v.frames[0]?.p[v.lastFlickSeat];
+      const b = v.frames[1]?.p[v.lastFlickSeat];
+      sounds.flick(a && b ? clamp(Math.hypot(b[0] - a[0], b[1] - a[1]) / 19, 0, 1) : 0.5);
+      sounds.roll(tl.total * 0.6);
     });
-    return { poses, done: false };
+    v.impacts.forEach((hit, i) =>
+      cue(`i${i}`, tl.wallAt(hit.t), wall, () => {
+        sounds.clack(hit.s / 450);
+        const mine = [hit.a, hit.b].some((seat) => seat !== v.lastFlickSeat && ctx.localSeats.includes(seat));
+        if (mine) buzz();
+      }),
+    );
+    v.falls.forEach((f, i) => {
+      const at = tl.wallAt(f.t);
+      cue(`f${i}`, at, wall, () => {
+        sounds.fall();
+        sounds.ooh();
+      });
+      cue(`t${i}`, at + FALL_MS * 0.8, wall, () => sounds.thud());
+    });
   };
 
-  const drawNotebook = (g: CanvasRenderingContext2D, v: PFView) => {
-    const { hw, hh, initHw, initHh } = v;
-    const shrunk = hw < initHw - 1 || hh < initHh - 1;
-    const suddenDeath = v.moves >= v.suddenDeathAt;
-
-    // Ghost outline of original desk when shrunken
-    if (shrunk) {
-      g.save();
-      g.setLineDash([7, 6]);
-      g.strokeStyle = 'rgba(59, 59, 59, 0.25)';
-      g.lineWidth = 1.6;
-      g.strokeRect(-initHw, -initHh, initHw * 2, initHh * 2);
-      g.restore();
+  const buzz = () => {
+    try {
+      navigator.vibrate?.(25);
+    } catch {
+      /* not supported */
     }
-
-    // Notebook drop shadow onto the wooden desk
-    g.save();
-    g.fillStyle = 'rgba(60, 48, 28, 0.18)';
-    g.beginPath();
-    g.roundRect(-hw + 5, -hh + 7, hw * 2, hh * 2, 5);
-    g.fill();
-
-    // Open notebook pages
-    g.fillStyle = '#fffdf6';
-    g.beginPath();
-    g.roundRect(-hw, -hh, hw * 2, hh * 2, 4);
-    g.fill();
-
-    // Clip interior rulings & spine to current notebook area
-    g.save();
-    g.beginPath();
-    g.roundRect(-hw, -hh, hw * 2, hh * 2, 4);
-    g.clip();
-
-    // Subtle spine crease shading
-    const grad = g.createLinearGradient(-16, 0, 16, 0);
-    grad.addColorStop(0, 'rgba(60,50,30,0)');
-    grad.addColorStop(0.5, 'rgba(60,50,30,0.09)');
-    grad.addColorStop(1, 'rgba(60,50,30,0)');
-    g.fillStyle = grad;
-    g.fillRect(-16, -hh, 32, hh * 2);
-
-    // Ruled horizontal lines
-    g.strokeStyle = RULE;
-    g.lineWidth = 1;
-    for (let y = -hh + 24; y < hh; y += 22) {
-      g.beginPath();
-      g.moveTo(-hw, y);
-      g.lineTo(hw, y);
-      g.stroke();
-    }
-
-    // Red margin lines (left page & right page)
-    g.strokeStyle = MARGIN;
-    g.lineWidth = 1.3;
-    const leftMargin = -hw + Math.min(36, hw * 0.22);
-    const rightMargin = Math.min(26, hw * 0.2);
-    if (leftMargin < -12) {
-      g.beginPath();
-      g.moveTo(leftMargin, -hh);
-      g.lineTo(leftMargin, hh);
-      g.stroke();
-    }
-    if (rightMargin > 8 && hw > 95) {
-      g.beginPath();
-      g.moveTo(rightMargin, -hh);
-      g.lineTo(rightMargin, hh);
-      g.stroke();
-    }
-
-    // Center spine line & spiral rings
-    g.strokeStyle = 'rgba(59,59,59,0.38)';
-    g.lineWidth = 1.4;
-    g.beginPath();
-    g.moveTo(0, -hh);
-    g.lineTo(0, hh);
-    g.stroke();
-
-    for (let y = -hh + 18; y <= hh - 14; y += 24) {
-      g.fillStyle = 'rgba(60,50,30,0.22)';
-      g.beginPath();
-      g.arc(-4.5, y, 2.1, 0, Math.PI * 2);
-      g.arc(4.5, y, 2.1, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = PENCIL;
-      g.lineWidth = 1.3;
-      g.beginPath();
-      g.arc(0, y, 4.8, Math.PI * 1.1, Math.PI * 1.9);
-      g.stroke();
-    }
-
-    // Page numbers
-    penText(g, '1', -hw + 14, hh - 12, { size: 11, color: PENCIL_LIGHT, seed: 11 });
-    penText(g, '2', hw - 14, hh - 12, { size: 11, color: PENCIL_LIGHT, seed: 12 });
-    g.restore();
-
-    // Outer hand-drawn edge of notebook (red alert tint in sudden death)
-    const borderCol = suddenDeath ? '#d32f2f' : PENCIL;
-    const borderW = suddenDeath ? 2.6 : 2;
-    penLine(g, -hw, -hh, hw, -hh, { color: borderCol, width: borderW, seed: 1 });
-    penLine(g, hw, -hh, hw, hh, { color: borderCol, width: borderW, seed: 2 });
-    penLine(g, hw, hh, -hw, hh, { color: borderCol, width: borderW, seed: 3 });
-    penLine(g, -hw, hh, -hw, -hh, { color: borderCol, width: borderW, seed: 4 });
-    g.restore();
   };
 
-  const drawObstacle = (g: CanvasRenderingContext2D, o: Obstacle) => {
-    g.save();
-    g.translate(o.x, o.y);
-    g.rotate(o.a);
-
-    // Shadow
-    g.fillStyle = 'rgba(60, 48, 28, 0.16)';
-    g.beginPath();
-    g.roundRect(-o.hw + 2.5, -o.hh + 3, o.hw * 2, o.hh * 2, 3);
-    g.fill();
-
-    if (o.kind === 'eraser') {
-      // Two-tone school eraser
-      g.fillStyle = '#f8b4be';
-      g.beginPath();
-      g.roundRect(-o.hw, -o.hh, o.hw * 2, o.hh * 2, 3);
-      g.fill();
-      g.fillStyle = '#93c5fd';
-      g.beginPath();
-      g.roundRect(o.hw * 0.25, -o.hh, o.hw * 0.75, o.hh * 2, [0, 3, 3, 0]);
-      g.fill();
-      g.strokeStyle = PENCIL;
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.roundRect(-o.hw, -o.hh, o.hw * 2, o.hh * 2, 3);
-      g.stroke();
-      penText(g, 'ERASER', -o.hw * 0.3, 0.5, { size: 8.5, color: '#6b3b44', seed: 30 });
-    } else {
-      // Wooden ruler with tick marks
-      g.fillStyle = '#f4d98c';
-      g.beginPath();
-      g.roundRect(-o.hw, -o.hh, o.hw * 2, o.hh * 2, 2);
-      g.fill();
-      g.strokeStyle = PENCIL;
-      g.lineWidth = 1.5;
-      g.stroke();
-      g.beginPath();
-      for (let x = -o.hw + 6; x <= o.hw - 6; x += 6) {
-        const major = Math.round(x) % 18 === 0;
-        g.moveTo(x, -o.hh);
-        g.lineTo(x, -o.hh + (major ? 5.5 : 3));
-      }
-      g.stroke();
-      penText(g, '15 cm', 0, 2, { size: 8, color: '#6d5724', seed: 31 });
-    }
-    g.restore();
-  };
-
-  const drawBallpointPen = (
-    g: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    a: number,
-    seat: number,
-    highlight: boolean,
-    respawnProg: number,
-    alpha = 1,
-  ) => {
+  const drawPen = (g: CanvasRenderingContext2D, x: number, y: number, a: number, seat: number, highlight: boolean, respawnProg: number) => {
     const ink = penColor(seat);
-    const soft = penSoft(seat);
-    const name = ctx.players[seat]?.name ?? `P${seat + 1}`;
-
+    const off = screenVec(rotated, 3, 5);
+    drawShadow(g, x, y, a, off.x, off.y);
     g.save();
-    g.globalAlpha = alpha;
     g.translate(x, y);
     g.rotate(a);
-
-    // Respawn ring pop
-    if (respawnProg < 1) {
-      g.save();
-      g.strokeStyle = ink;
-      g.globalAlpha = (1 - respawnProg) * 0.7;
-      g.lineWidth = 2.2;
+    // Turn glow and respawn pop sit under the pen, shaped like its capsule.
+    const ring = (grow: number, color: string, width: number) => {
+      const rx = PEN_HALF_LEN + PEN_RADIUS + grow;
+      const ry = PEN_RADIUS + grow;
+      g.strokeStyle = color;
+      g.lineWidth = width;
       g.beginPath();
-      g.ellipse(0, 0, PEN_HALF_LEN * (0.7 + respawnProg * 0.6), PEN_RADIUS * (1.8 + respawnProg * 2), 0, 0, Math.PI * 2);
+      g.roundRect(-rx, -ry, rx * 2, ry * 2, ry);
       g.stroke();
-      g.restore();
-    }
-
-    // Active turn halo
+    };
     if (highlight) {
-      g.save();
-      g.strokeStyle = ink;
-      g.fillStyle = soft;
-      g.lineWidth = 2;
-      g.beginPath();
-      g.roundRect(-PEN_HALF_LEN - PEN_RADIUS - 4, -PEN_RADIUS - 4, (PEN_HALF_LEN + PEN_RADIUS + 4) * 2, (PEN_RADIUS + 4) * 2, PEN_RADIUS + 4);
-      g.fill();
-      g.stroke();
-      g.restore();
+      ring(5, 'rgba(255,214,10,0.45)', 6);
+      ring(4, '#fff3b0', 1.8);
     }
-
-    // Pen shadow
-    g.fillStyle = 'rgba(50, 40, 25, 0.22)';
-    g.beginPath();
-    g.roundRect(-PEN_HALF_LEN - 5 + 2, -PEN_RADIUS + 3, PEN_HALF_LEN * 2 + 10, PEN_RADIUS * 2, PEN_RADIUS);
-    g.fill();
-
-    const tailX = -PEN_HALF_LEN - PEN_RADIUS;
-    const tipX = PEN_HALF_LEN + PEN_RADIUS;
-    const coneStart = PEN_HALF_LEN - 10;
-
-    // Clicker button at tail
-    g.fillStyle = ink;
-    g.strokeStyle = PENCIL;
-    g.lineWidth = 1.3;
-    g.beginPath();
-    g.roundRect(tailX, -4.2, 8, 8.4, 2.5);
-    g.fill();
-    g.stroke();
-
-    // Main pen barrel
-    g.fillStyle = '#fffef9';
-    g.beginPath();
-    g.roundRect(tailX + 5, -PEN_RADIUS, coneStart - (tailX + 5) + 2, PEN_RADIUS * 2, 3);
-    g.fill();
-
-    // Coloured ink stripe & grip band
-    g.fillStyle = ink;
-    g.fillRect(tailX + 6, -3.5, coneStart - (tailX + 6) - 10, 7);
-    g.fillStyle = soft;
-    g.fillRect(coneStart - 12, -PEN_RADIUS, 12, PEN_RADIUS * 2);
-
-    // Barrel outline
-    g.strokeStyle = PENCIL;
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.roundRect(tailX + 5, -PEN_RADIUS, coneStart - (tailX + 5), PEN_RADIUS * 2, 3);
-    g.stroke();
-
-    // Pocket clip on tail
-    g.fillStyle = ink;
-    g.beginPath();
-    g.roundRect(tailX + 8, -PEN_RADIUS - 2, 18, 3.2, 1.5);
-    g.fill();
-    g.stroke();
-
-    // Tapered plastic/metal nose cone
-    g.fillStyle = '#e8e4d8';
-    g.beginPath();
-    g.moveTo(coneStart, -PEN_RADIUS);
-    g.lineTo(tipX - 5, -2.5);
-    g.lineTo(tipX - 5, 2.5);
-    g.lineTo(coneStart, PEN_RADIUS);
-    g.closePath();
-    g.fill();
-    g.stroke();
-
-    // Ballpoint tip + ink dot
-    g.fillStyle = '#6b7280';
-    g.beginPath();
-    g.moveTo(tipX - 5, -2.5);
-    g.lineTo(tipX, 0);
-    g.lineTo(tipX - 5, 2.5);
-    g.closePath();
-    g.fill();
-    penDot(g, tipX - 0.5, 0, 1.7, ink);
-
-    // Seat initial on barrel
-    g.save();
-    g.fillStyle = '#fffdf6';
-    g.font = `bold 8.5px ${HAND_FONT}`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(name.slice(0, 2).toUpperCase(), -7, 0.5);
-    g.restore();
-
-    g.restore();
-  };
-
-  const drawAimPreview = (g: CanvasRenderingContext2D, d: DragState, seat: Seat) => {
-    const ink = penColor(seat);
-    const soft = penSoft(seat);
-
-    // Contact point ring on pen
-    g.save();
-    g.fillStyle = soft;
-    g.strokeStyle = ink;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.arc(d.gx, d.gy, 6.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-
-    // Pullback slingshot line (clamped visually)
-    const pullLen = Math.hypot(d.px - d.gx, d.py - d.gy);
-    const visPull = Math.min(pullLen, MAX_DRAG_WORLD);
-    const pullAngle = Math.atan2(d.py - d.gy, d.px - d.gx);
-    const ex = d.gx + Math.cos(pullAngle) * visPull;
-    const ey = d.gy + Math.sin(pullAngle) * visPull;
-
-    g.setLineDash([4, 4]);
-    g.strokeStyle = 'rgba(59,59,59,0.45)';
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.moveTo(d.gx, d.gy);
-    g.lineTo(ex, ey);
-    g.stroke();
-    g.setLineDash([]);
-    penDot(g, ex, ey, 3.5, PENCIL);
-
-    if (!d.valid) {
-      g.restore();
-      return;
+    if (respawnProg < 1) {
+      g.globalAlpha = 1 - respawnProg;
+      ring(4 + respawnProg * 18, ink, 3);
+      g.globalAlpha = 1;
     }
-
-    // Forward direction & power arrow (no outcome prediction!)
-    const arrowLen = 22 + d.power * 86;
-    const ax = d.gx + Math.cos(d.angle) * arrowLen;
-    const ay = d.gy + Math.sin(d.angle) * arrowLen;
-
-    g.strokeStyle = ink;
-    g.lineWidth = 3;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(d.gx, d.gy);
-    g.lineTo(ax, ay);
-    g.stroke();
-
-    // Arrowhead
-    const head = 10;
-    g.fillStyle = ink;
-    g.beginPath();
-    g.moveTo(ax, ay);
-    g.lineTo(ax - Math.cos(d.angle - 0.45) * head, ay - Math.sin(d.angle - 0.45) * head);
-    g.lineTo(ax - Math.cos(d.angle + 0.45) * head, ay - Math.sin(d.angle + 0.45) * head);
-    g.closePath();
-    g.fill();
-
-    // Power percentage readout
-    const pct = Math.round(d.power * 100);
-    const spinHint = Math.abs(d.hit) > 0.25 ? ' · spin' : '';
-    upright(g, ax + Math.cos(d.angle) * 22, ay + Math.sin(d.angle) * 22, () =>
-      penText(g, `${pct}%${spinHint}`, 0, 0, { size: 12 / Math.max(0.6, curScale), color: ink, seed: 99 }),
-    );
+    drawPenBody(g, seat, curScale * dpr());
     g.restore();
+    upright(g, x, y, () => drawBadge(g, seat, ctx.players[seat]?.name ?? '?'));
   };
 
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
     const v = view;
     if (!v) return;
 
-    // Subtle wooden desk surface behind the open notebook
-    g.save();
-    g.fillStyle = 'rgba(196, 174, 134, 0.28)';
-    g.fillRect(0, 0, w, h);
-    g.restore();
-
     const { scale, cx, cy, rot } = layout(w, h, v);
     rotated = rot;
     curScale = scale;
-    const elapsed = v.replaying ? Math.max(0, now - replayStart) : 0;
-
-    // Sync replay sound effects to elapsed animation clock
-    if (v.replaying) {
-      for (let i = 0; i < v.hits.length; i++) {
-        if (!playedHits.has(i) && elapsed >= v.hits[i]!) {
-          playedHits.add(i);
-          ctx.sound('hit');
-        }
-      }
-      for (let i = 0; i < v.falls.length; i++) {
-        if (!playedFalls.has(i) && elapsed >= v.falls[i]!.t) {
-          playedFalls.add(i);
-          ctx.sound('miss');
-        }
-      }
-    }
-
-    const sampled = samplePose(v, elapsed);
-    if (v.replaying && sampled.done) replayDone = true;
+    const tl = v.replaying ? timeline : null;
+    const wall = tl ? Math.max(0, now - replayStart) : 0;
+    if (tl) replayCues(v, tl, wall);
+    const poses = tl && v.frames.length ? posesAt(v, tl.simAt(wall)) : v.pens.map((p) => (p.onDesk ? p : null));
+    const shake = tl && motion() ? shakeAt(v.impacts, tl, wall) : { x: 0, y: 0 };
+    const env: FxEnv = { g, rot, px: scale * dpr(), motion: motion() };
 
     g.save();
-    g.translate(cx, cy);
+    g.translate(cx + shake.x, cy + shake.y);
     if (rot) g.rotate(Math.PI / 2);
     g.scale(scale, scale);
 
-    // (The notebook itself lives in the cached static layer.)
+    // (The desk itself lives in the cached static layer.)
 
-    for (const o of v.obstacles) drawObstacle(g, o);
+    const sh = screenVec(rot, 3, 4);
+    for (const o of v.obstacles) drawObstacle(g, o, sh);
 
-    // Draw falling pen fade-out briefly when a pen drops off during replay
-    if (v.replaying) {
-      for (const fall of v.falls) {
-        const dt = elapsed - fall.t;
-        if (dt >= 0 && dt <= 360) {
-          const alpha = 1 - dt / 360;
-          const drift = 1 + dt * 0.0012;
-          drawBallpointPen(g, fall.x * drift, fall.y * drift, fall.seat + dt * 0.01, fall.seat, false, 1, alpha * 0.7);
-          upright(g, fall.x, fall.y - dt * 0.04, () =>
-            penText(g, 'OUT!', 0, 0, { size: 14 / Math.max(0.6, scale), color: penColor(fall.seat), alpha, seed: fall.seat + 70 }),
-          );
-        }
-      }
+    // Knockouts drop away under the pens still on the desk.
+    if (tl) {
+      for (const f of v.falls) drawFall(env, { ...f, ...exitMotion(v, f) }, v.hw, v.hh, wall - tl.wallAt(f.t));
     }
+    for (const f of sawnOff) drawFall(env, f, v.hw, v.hh, now - f.at);
 
     // Draw on-desk pens
     for (let i = 0; i < v.n; i++) {
-      const pose = sampled.poses[i];
+      const pose = poses[i];
       if (!pose) continue;
       const isActive = !v.replaying && v.turn === i && canAct && viewer === i;
       const rStart = respawnAt.get(i);
       const rProg = rStart !== undefined ? clamp((now - rStart) / 420, 0, 1) : 1;
-      drawBallpointPen(g, pose.x, pose.y, pose.a, i, isActive || (!v.replaying && v.turn === i && v.pens.filter((p) => p.lives > 0).length > 1), rProg);
+      drawPen(g, pose.x, pose.y, pose.a, i, isActive || (!v.replaying && v.turn === i && v.pens.filter((p) => p.lives > 0).length > 1), rProg);
     }
 
-    // Collision sparks during replay
-    if (v.replaying) {
-      for (const hitT of v.hits) {
-        const dt = elapsed - hitT;
-        if (dt >= 0 && dt <= 220) {
-          const p = dt / 220;
-          g.save();
-          g.globalAlpha = 1 - p;
-          g.strokeStyle = '#ea580c';
-          g.lineWidth = 2;
-          // Draw subtle burst at active mover position if available
-          const moverPose = sampled.poses[v.lastFlickSeat];
-          if (moverPose) {
-            const r0 = 8 + p * 14;
-            const r1 = 15 + p * 22;
-            for (let k = 0; k < 6; k++) {
-              const ang = (k / 6) * Math.PI * 2 + hitT * 0.01;
-              g.beginPath();
-              g.moveTo(moverPose.x + Math.cos(ang) * r0, moverPose.y + Math.sin(ang) * r0);
-              g.lineTo(moverPose.x + Math.cos(ang) * r1, moverPose.y + Math.sin(ang) * r1);
-              g.stroke();
-            }
-          }
-          g.restore();
-        }
-      }
-    }
+    if (tl) drawBursts(env, v, bursts, tl, wall);
 
     if (drag && canAct && viewer !== null) {
-      drawAimPreview(g, drag, viewer);
+      const pen = v.pens[viewer]!;
+      drawAim(g, { ...drag, pen, ink: penColor(viewer), scale }, (x, y, fn) => upright(g, x, y, fn));
     }
 
     g.restore();
 
-    // Screen-space text (always upright, readable at any scale)
+    // Flick counter, in screen space.
     const suddenDeath = v.moves >= v.suddenDeathAt;
-    const badge = suddenDeath ? 'SUDDEN DEATH · Desk shrinking!' : `Flick ${v.moves} · sudden death after ${v.suddenDeathAt}`;
-    penText(g, badge, w / 2, TEXT_BAND / 2 + 2, {
-      size: 13,
-      color: suddenDeath ? '#d32f2f' : PENCIL,
-      seed: 5,
-    });
-    if (canAct && !drag && v.moves < 3) {
-      penText(g, 'Drag back from your pen to flick · ends add spin!', w / 2, h - TEXT_BAND / 2 - 2, {
-        size: 13,
-        color: PENCIL,
-        alpha: 0.75,
-        seed: 88,
-      });
-    }
+    const badge = suddenDeath ? 'SUDDEN DEATH! THE DESK IS SHRINKING' : `FLICK ${v.moves}  ·  SUDDEN DEATH AT ${v.suddenDeathAt}`;
+    g.save();
+    g.font = `${suddenDeath ? 17 : 14}px 'Bangers', 'Impact', sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.letterSpacing = '1px';
+    g.fillStyle = suddenDeath ? '#ff8a7a' : '#fff3d6';
+    g.fillText(badge, w / 2, TEXT_BAND / 2 + 2, w - 84);
+    g.restore();
   };
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
+  addCoach(wrap);
+
+  // Canvas text and the cached obstacle labels need the web fonts: repaint once they are in.
+  let gone = false;
+  void Promise.all([document.fonts?.load("20px 'Bangers'"), document.fonts?.load("800 9px 'Baloo 2'")])
+    .then(() => {
+      if (!gone) pc.invalidateStatic();
+    })
+    .catch(() => undefined);
 
   /** Project a world point onto viewer's pen capsule; returns grab info if close enough. */
   const hitActivePen = (wx: number, wy: number, scale: number, v: PFView, seat: Seat): { hit: number; gx: number; gy: number } | null => {
@@ -620,21 +241,9 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const gx = p.x + ux * proj;
     const gy = p.y + uy * proj;
     const dist = Math.hypot(wx - gx, wy - gy);
-    const maxDist = Math.max(PEN_RADIUS + 14, 32 / Math.max(0.4, scale));
+    const maxDist = Math.max(PEN_RADIUS + 14, 38 / scale);
     if (dist > maxDist) return null;
     return { hit: proj / PEN_HALF_LEN, gx, gy };
-  };
-
-  const updateDragAim = (d: DragState, wx: number, wy: number, scale: number) => {
-    d.px = wx;
-    d.py = wy;
-    const dx = d.gx - wx;
-    const dy = d.gy - wy;
-    const worldDist = Math.hypot(dx, dy);
-    const pxDist = worldDist * scale;
-    d.valid = pxDist >= CANCEL_DRAG_PX;
-    d.angle = wrapAngle(Math.atan2(dy, dx));
-    d.power = clamp(worldDist / MAX_DRAG_WORLD, MIN_POWER, 1);
   };
 
   const onDown = (e: PointerEvent) => {
@@ -650,11 +259,10 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       hit: grab.hit,
       gx: grab.gx,
       gy: grab.gy,
-      px: w.x,
-      py: w.y,
-      angle: 0,
-      power: MIN_POWER,
-      valid: false,
+      sx: pt.x,
+      sy: pt.y,
+      aim: aimFromDrag(0, 0, w.scale, rotated),
+      armed: false,
     };
     try {
       pc.canvas.setPointerCapture(e.pointerId);
@@ -669,7 +277,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const pt = pc.point(e);
     const w = toWorld(pt.x, pt.y, view);
     if (drag && e.pointerId === drag.pointerId) {
-      updateDragAim(drag, w.x, w.y, w.scale);
+      drag.aim = aimFromDrag(pt.x - drag.sx, pt.y - drag.sy, w.scale, rotated);
+      drag.armed ||= drag.aim.valid;
       pc.redraw();
       return;
     }
@@ -687,8 +296,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const d = drag;
     drag = null;
     pc.canvas.style.cursor = 'default';
-    if (commit && d.valid && canAct && view && !view.replaying) {
-      ctx.act({ hit: d.hit, angle: d.angle, power: d.power });
+    if (commit && d.aim.valid && canAct && view && !view.replaying) {
+      ctx.act({ hit: d.hit, angle: d.aim.angle, power: d.aim.power });
     }
     pc.redraw();
   };
@@ -700,6 +309,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   pc.canvas.addEventListener('pointermove', onMove);
   pc.canvas.addEventListener('pointerup', onUp);
   pc.canvas.addEventListener('pointercancel', onCancel);
+  pc.canvas.addEventListener('lostpointercapture', onCancel);
 
   return {
     update(v, who, act) {
@@ -709,13 +319,24 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       if (v.replaying && v.replayId !== activeReplayId) {
         activeReplayId = v.replayId;
         replayStart = now;
-        replayDone = false;
-        playedHits.clear();
-        playedFalls.clear();
-        ctx.sound('pen');
-        pc.animate(v.replayDurMs + 120);
-      } else if (!v.replaying && !replayDone) {
-        replayDone = true;
+        timeline = buildTimeline(v, motion());
+        bursts = burstImpacts(v.impacts);
+        played.clear();
+        pc.animate(timeline.total + 250);
+      }
+
+      // Sudden death can saw the desk out from under a pen once the flick is over.
+      if (prev?.replaying && !v.replaying && (v.hw < prev.hw || v.hh < prev.hh)) {
+        sawnOff = [];
+        prev.pens.forEach((p, i) => {
+          if (p.onDesk && (Math.abs(p.x) > v.hw || Math.abs(p.y) > v.hh)) {
+            sawnOff.push({ seat: i, x: p.x, y: p.y, a: p.a, omega: 0, at: now });
+          }
+        });
+        if (sawnOff.length) {
+          sounds.fall();
+          pc.animate(FALL_MS + 260);
+        }
       }
 
       if (prev) {
@@ -727,8 +348,10 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
         }
       }
 
-      const key = `${v.hw},${v.hh},${v.moves >= v.suddenDeathAt}`;
+      const key = `${v.initHw},${v.hw},${v.hh},${v.moves >= v.suddenDeathAt}`;
       view = v;
+      const css = chipCss(v.pens.map((p) => p.lives), v.maxLives);
+      if (chipStyle.textContent !== css) chipStyle.textContent = css;
       if (key !== staticKey) {
         staticKey = key;
         pc.invalidateStatic();
@@ -743,10 +366,12 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       pc.redraw();
     },
     destroy() {
+      gone = true;
       pc.canvas.removeEventListener('pointerdown', onDown);
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerup', onUp);
       pc.canvas.removeEventListener('pointercancel', onCancel);
+      pc.canvas.removeEventListener('lostpointercapture', onCancel);
       pc.destroy();
       wrap.remove();
     },
