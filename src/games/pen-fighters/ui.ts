@@ -11,12 +11,15 @@ import type { GameUI, Seat, UICtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
 import { aimFromDrag, drawAim, type Aim } from './aim';
+import { burstImpacts, drawBursts, drawFall, exitMotion, posesAt, shakeAt, type FxEnv } from './playback';
+import { FALL_MS, buildTimeline, type Timeline } from './replay';
+import { sounds } from './sounds';
 import type { PFAction, PFSettings, PFView } from './engine';
 import {
   PEN_HALF_LEN,
   PEN_RADIUS,
   clamp,
-  type Keyframe,
+  type Impact,
 } from './physics';
 
 interface DragState {
@@ -39,9 +42,11 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
   let activeReplayId = -1;
   let replayStart = 0;
-  let replayDone = true;
-  let playedHits = new Set<number>();
-  let playedFalls = new Set<number>();
+  let timeline: Timeline | null = null;
+  let bursts: Impact[] = [];
+  const played = new Set<string>();
+  /** Pens sawn off by sudden death after a flick: dropped locally. */
+  let sawnOff: { seat: number; x: number; y: number; a: number; omega: number; at: number }[] = [];
   const respawnAt = new Map<number, number>();
   let hoverPen = false;
 
@@ -53,6 +58,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   const dpr = () => Math.min(2, window.devicePixelRatio || 1);
   /** True when the desk is drawn rotated 90 degrees (tall portrait screens), so it fills a phone. */
   let rotated = false;
+  const reducedQuery = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  const motion = () => !reducedQuery?.matches;
   let curScale = 1;
   /** Screen space kept free at the top for the flick counter. */
   const TEXT_BAND = 22;
@@ -80,39 +87,44 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     if (view) paintDesk(g, w, h, view, layout(w, h, view));
   };
 
-  const samplePose = (v: PFView, elapsed: number): { poses: ({ x: number; y: number; a: number } | null)[]; done: boolean } => {
-    const frames = v.frames;
-    if (!v.replaying || frames.length === 0) {
-      return {
-        poses: v.pens.map((p) => (p.onDesk ? { x: p.x, y: p.y, a: p.a } : null)),
-        done: true,
-      };
+  /** Fire each timed sound / buzz once. */
+  const cue = (key: string, at: number, wall: number, fn: () => void) => {
+    if (wall >= at && !played.has(key)) {
+      played.add(key);
+      // A tab coming back from the background shouldn't play the whole backlog at once.
+      if (wall - at < 250) fn();
     }
-    const last = frames[frames.length - 1]!;
-    if (elapsed >= last.t) {
-      return {
-        poses: last.p.map((item) => (item ? { x: item[0], y: item[1], a: item[2] } : null)),
-        done: elapsed >= v.replayDurMs,
-      };
-    }
-    let idx = 0;
-    while (idx + 1 < frames.length && frames[idx + 1]!.t <= elapsed) idx++;
-    const f0: Keyframe = frames[idx]!;
-    const f1: Keyframe = frames[Math.min(frames.length - 1, idx + 1)]!;
-    const span = Math.max(1, f1.t - f0.t);
-    const u = clamp((elapsed - f0.t) / span, 0, 1);
+  };
 
-    const poses = f0.p.map((p0, i) => {
-      const p1 = f1.p[i];
-      if (!p0) return null;
-      if (!p1) return { x: p0[0], y: p0[1], a: p0[2] };
-      return {
-        x: p0[0] + (p1[0] - p0[0]) * u,
-        y: p0[1] + (p1[1] - p0[1]) * u,
-        a: p0[2] + (p1[2] - p0[2]) * u,
-      };
+  const replayCues = (v: PFView, tl: Timeline, wall: number) => {
+    cue('flick', 0, wall, () => {
+      const first = v.frames[0];
+      sounds.flick(first ? 0.7 : 0.4);
+      sounds.roll(tl.total * 0.6);
     });
-    return { poses, done: false };
+    v.impacts.forEach((hit, i) =>
+      cue(`i${i}`, tl.wallAt(hit.t), wall, () => {
+        sounds.clack(hit.s / 450);
+        const mine = [hit.a, hit.b].some((seat) => seat !== v.lastFlickSeat && ctx.localSeats.includes(seat));
+        if (mine) buzz();
+      }),
+    );
+    v.falls.forEach((f, i) => {
+      const at = tl.wallAt(f.t);
+      cue(`f${i}`, at, wall, () => {
+        sounds.fall();
+        sounds.ooh();
+      });
+      cue(`t${i}`, at + FALL_MS * 0.8, wall, () => sounds.thud());
+    });
+  };
+
+  const buzz = () => {
+    try {
+      navigator.vibrate?.(25);
+    } catch {
+      /* not supported */
+    }
   };
 
   const drawPen = (g: CanvasRenderingContext2D, x: number, y: number, a: number, seat: number, highlight: boolean, respawnProg: number) => {
@@ -153,60 +165,32 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const { scale, cx, cy, rot } = layout(w, h, v);
     rotated = rot;
     curScale = scale;
-    const elapsed = v.replaying ? Math.max(0, now - replayStart) : 0;
-
-    // Sync replay sound effects to elapsed animation clock
-    if (v.replaying) {
-      for (let i = 0; i < v.hits.length; i++) {
-        if (!playedHits.has(i) && elapsed >= v.hits[i]!) {
-          playedHits.add(i);
-          ctx.sound('hit');
-        }
-      }
-      for (let i = 0; i < v.falls.length; i++) {
-        if (!playedFalls.has(i) && elapsed >= v.falls[i]!.t) {
-          playedFalls.add(i);
-          ctx.sound('miss');
-        }
-      }
-    }
-
-    const sampled = samplePose(v, elapsed);
-    if (v.replaying && sampled.done) replayDone = true;
+    const tl = v.replaying ? timeline : null;
+    const wall = tl ? Math.max(0, now - replayStart) : 0;
+    if (tl) replayCues(v, tl, wall);
+    const poses = tl && v.frames.length ? posesAt(v, tl.simAt(wall)) : v.pens.map((p) => (p.onDesk ? p : null));
+    const shake = tl && motion() ? shakeAt(v.impacts, tl, wall) : { x: 0, y: 0 };
+    const env: FxEnv = { g, rot, px: scale * dpr(), motion: motion() };
 
     g.save();
-    g.translate(cx, cy);
+    g.translate(cx + shake.x, cy + shake.y);
     if (rot) g.rotate(Math.PI / 2);
     g.scale(scale, scale);
 
-    // (The notebook itself lives in the cached static layer.)
+    // (The desk itself lives in the cached static layer.)
 
     const sh = screenVec(rot, 3, 4);
     for (const o of v.obstacles) drawObstacle(g, o, sh);
 
-    // Draw falling pen fade-out briefly when a pen drops off during replay
-    if (v.replaying) {
-      for (const fall of v.falls) {
-        const dt = elapsed - fall.t;
-        if (dt >= 0 && dt <= 360) {
-          const alpha = 1 - dt / 360;
-          const drift = 1 + dt * 0.0012;
-          g.save();
-          g.globalAlpha = alpha * 0.7;
-          g.translate(fall.x * drift, fall.y * drift);
-          g.rotate(fall.seat + dt * 0.01);
-          drawPenBody(g, fall.seat, curScale * dpr());
-          g.restore();
-          upright(g, fall.x, fall.y - dt * 0.04, () =>
-            penText(g, 'OUT!', 0, 0, { size: 14 / Math.max(0.6, scale), color: penColor(fall.seat), alpha, seed: fall.seat + 70 }),
-          );
-        }
-      }
+    // Knockouts drop away under the pens still on the desk.
+    if (tl) {
+      for (const f of v.falls) drawFall(env, { ...f, ...exitMotion(v, f) }, v.hw, v.hh, wall - tl.wallAt(f.t));
     }
+    for (const f of sawnOff) drawFall(env, f, v.hw, v.hh, now - f.at);
 
     // Draw on-desk pens
     for (let i = 0; i < v.n; i++) {
-      const pose = sampled.poses[i];
+      const pose = poses[i];
       if (!pose) continue;
       const isActive = !v.replaying && v.turn === i && canAct && viewer === i;
       const rStart = respawnAt.get(i);
@@ -214,33 +198,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       drawPen(g, pose.x, pose.y, pose.a, i, isActive || (!v.replaying && v.turn === i && v.pens.filter((p) => p.lives > 0).length > 1), rProg);
     }
 
-    // Collision sparks during replay
-    if (v.replaying) {
-      for (const hitT of v.hits) {
-        const dt = elapsed - hitT;
-        if (dt >= 0 && dt <= 220) {
-          const p = dt / 220;
-          g.save();
-          g.globalAlpha = 1 - p;
-          g.strokeStyle = '#ea580c';
-          g.lineWidth = 2;
-          // Draw subtle burst at active mover position if available
-          const moverPose = sampled.poses[v.lastFlickSeat];
-          if (moverPose) {
-            const r0 = 8 + p * 14;
-            const r1 = 15 + p * 22;
-            for (let k = 0; k < 6; k++) {
-              const ang = (k / 6) * Math.PI * 2 + hitT * 0.01;
-              g.beginPath();
-              g.moveTo(moverPose.x + Math.cos(ang) * r0, moverPose.y + Math.sin(ang) * r0);
-              g.lineTo(moverPose.x + Math.cos(ang) * r1, moverPose.y + Math.sin(ang) * r1);
-              g.stroke();
-            }
-          }
-          g.restore();
-        }
-      }
-    }
+    if (tl) drawBursts(env, v, bursts, tl, wall);
 
     if (drag && canAct && viewer !== null) {
       const pen = v.pens[viewer]!;
@@ -359,13 +317,24 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       if (v.replaying && v.replayId !== activeReplayId) {
         activeReplayId = v.replayId;
         replayStart = now;
-        replayDone = false;
-        playedHits.clear();
-        playedFalls.clear();
-        ctx.sound('pen');
-        pc.animate(v.replayDurMs + 120);
-      } else if (!v.replaying && !replayDone) {
-        replayDone = true;
+        timeline = buildTimeline(v, motion());
+        bursts = burstImpacts(v.impacts);
+        played.clear();
+        pc.animate(timeline.total + 250);
+      }
+
+      // Sudden death can saw the desk out from under a pen once the flick is over.
+      if (prev?.replaying && !v.replaying && (v.hw < prev.hw || v.hh < prev.hh)) {
+        sawnOff = [];
+        prev.pens.forEach((p, i) => {
+          if (p.onDesk && (Math.abs(p.x) > v.hw || Math.abs(p.y) > v.hh)) {
+            sawnOff.push({ seat: i, x: p.x, y: p.y, a: p.a, omega: 0, at: now });
+          }
+        });
+        if (sawnOff.length) {
+          sounds.fall();
+          pc.animate(FALL_MS + 260);
+        }
       }
 
       if (prev) {

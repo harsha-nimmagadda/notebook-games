@@ -23,6 +23,7 @@ import {
   stepWorld,
   type PenBody,
 } from '../src/games/pen-fighters/physics';
+import { FALL_MS, MAX_REPLAY_MS, buildTimeline } from '../src/games/pen-fighters/replay';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { MatchRunner } from '../src/shell/runner';
@@ -400,5 +401,56 @@ describe('pen fighters engine & physics', () => {
     const move = engine.bot(s, s.turn, 'normal', rng, 0)!;
     expect(performance.now() - t0).toBeLessThan(250);
     expect(engine.parseAction(move)).not.toBeNull();
+  });
+});
+
+describe('pen fighters replay presentation', () => {
+  const flick = () => {
+    const s = { ...init(players(2), { lives: 2, size: 'small', eraser: false, ruler: false }, 2, 0), turn: 0 };
+    s.pens[0] = { ...s.pens[0]!, x: -40, y: 0, a: Math.PI / 2 };
+    s.pens[1] = { ...s.pens[1]!, x: 40, y: 0, a: Math.PI / 2 };
+    return { s, next: engine.apply(s, 0, { hit: 0, angle: 0, power: 1 }, 1000)! };
+  };
+
+  it('records bounded impacts with contact points without changing the simulation', () => {
+    const { s, next } = flick();
+    expect(next.impacts.length).toBeGreaterThan(0);
+    expect(next.impacts.length).toBeLessThanOrEqual(16);
+    expect(next.impacts[0]).toMatchObject({ a: 0, b: 1 });
+    expect(next.impacts[0]!.s).toBeGreaterThan(200);
+    const bare = simulateFlick(s.pens, 0, { hit: 0, angle: 0, power: 1 }, s.hw, s.hh, s.obstacles, 1, false);
+    expect(bare.pens).toEqual(next.pens);
+    expect(bare.impacts).toEqual([]);
+  });
+
+  it('sizes replayUntil from the shared timeline, monotonic and capped', () => {
+    const { next } = flick();
+    const tl = buildTimeline(next);
+    expect(next.replayDurMs).toBe(tl.total);
+    expect(tl.total).toBeLessThanOrEqual(MAX_REPLAY_MS);
+    expect(tl.total).toBeGreaterThanOrEqual(buildTimeline(next, false).total);
+    for (const f of next.falls) expect(tl.total).toBeGreaterThanOrEqual(Math.floor(tl.wallAt(f.t) + FALL_MS));
+    let prev = 0;
+    for (let w = 0; w <= tl.total; w += 10) {
+      expect(tl.simAt(w)).toBeGreaterThanOrEqual(prev);
+      prev = tl.simAt(w);
+    }
+    expect(prev).toBe(next.frames[next.frames.length - 1]!.t);
+  });
+
+  it('keeps the view small, and accepts views without impacts but rejects bad ones', () => {
+    const rng = makeRng(8);
+    let worst = 0;
+    for (let k = 0; k < 40; k++) {
+      const s = { ...init(players(6), { lives: 3, size: 'big', eraser: true, ruler: true }, k, 0), turn: 0 };
+      const next = engine.apply(s, 0, { hit: rng.next() * 2 - 1, angle: rng.next() * 6.28, power: 1 }, 0)!;
+      worst = Math.max(worst, JSON.stringify(engine.view(next, null)).length);
+    }
+    expect(worst).toBeLessThan(15_000);
+    const v = engine.view(flick().next, null);
+    const { impacts: _i, ...old } = v;
+    expect(engine.parseView(old)!.impacts).toEqual([]);
+    expect(engine.parseView({ ...v, impacts: [{ t: 1, x: 0, y: 0, s: 1, a: 7, b: 0 }] })).toBeNull();
+    expect(engine.parseView({ ...v, impacts: Array(17).fill(v.impacts[0]) })).toBeNull();
   });
 });

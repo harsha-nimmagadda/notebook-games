@@ -23,10 +23,13 @@ import {
   type DeskSize,
   type FallEvent,
   type FlickInput,
+  type Impact,
+  MAX_IMPACTS,
   type Keyframe,
   type Obstacle,
   type PenBody,
 } from './physics';
+import { buildTimeline } from './replay';
 
 export interface PFSettings {
   lives: 1 | 2 | 3;
@@ -77,6 +80,8 @@ export interface PFState {
   frames: Keyframe[];
   hits: number[];
   falls: FallEvent[];
+  /** Contact points and strengths of the last flick, for effects. */
+  impacts: Impact[];
   lastFlickSeat: number;
   rng: number;
 }
@@ -138,6 +143,7 @@ export function init(players: PlayerInfo[], settings: PFSettings, seed: number, 
     frames: [],
     hits: [],
     falls: [],
+    impacts: [],
     lastFlickSeat: -1,
     rng: seed,
   };
@@ -253,6 +259,7 @@ function finishReplay(s: PFState): PFState {
     frames: [],
     hits: [],
     falls: [],
+    impacts: [],
   };
 }
 
@@ -402,6 +409,25 @@ function parseView(x: unknown): PFView | null {
     falls.push({ t: rawFall.t, seat: rawFall.seat, x: rawFall.x, y: rawFall.y });
   }
 
+  const impacts: Impact[] = [];
+  if (x.impacts !== undefined) {
+    if (!Array.isArray(x.impacts) || x.impacts.length > MAX_IMPACTS) return null;
+    for (const raw of x.impacts) {
+      if (
+        !isObj(raw) ||
+        !isInt(raw.t, 0, 20_000) ||
+        !isFiniteNum(raw.x, -2000, 2000) ||
+        !isFiniteNum(raw.y, -2000, 2000) ||
+        !isFiniteNum(raw.s, 0, 5000) ||
+        !isInt(raw.a, 0, n - 1) ||
+        !isInt(raw.b, -2, n - 1)
+      ) {
+        return null;
+      }
+      impacts.push({ t: raw.t, x: raw.x, y: raw.y, s: raw.s, a: raw.a, b: raw.b });
+    }
+  }
+
   return {
     n,
     maxLives,
@@ -423,6 +449,7 @@ function parseView(x: unknown): PFView | null {
     frames,
     hits: x.hits,
     falls,
+    impacts,
     lastFlickSeat: x.lastFlickSeat,
   };
 }
@@ -476,7 +503,7 @@ export const engine: GameEngine<PFState, PFAction, PFView, PFSettings> = {
 
     const moveSeq = s.moves + 1;
     const sim = simulateFlick(s.pens, seat, a, s.hw, s.hh, s.obstacles, moveSeq, true);
-    const replayDurMs = Math.max(320, sim.durMs + 140);
+    const replayDurMs = buildTimeline(sim).total;
 
     return {
       ...s,
@@ -488,6 +515,7 @@ export const engine: GameEngine<PFState, PFAction, PFView, PFSettings> = {
       frames: sim.frames,
       hits: sim.hits,
       falls: sim.falls,
+      impacts: sim.impacts,
       lastFlickSeat: seat,
     };
   },
