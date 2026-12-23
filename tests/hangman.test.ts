@@ -484,4 +484,54 @@ describe('Hangman: review regressions', () => {
     expect(parseView({ ...good, names: ['x'] })).toBeNull();
     expect(parseView({ ...good, round: good.totalRounds })).toBeNull();
   });
+
+  it('tracks exact lettersFound and wordsSolved across rounds without leaking secret', () => {
+    let s = init(makePlayers(3), { rotations: 1, maxStrokes: 6 }, 1, 0);
+    // Round 0: seat 0 sets BEE
+    s = apply(s, 0, { type: 'setWord', word: 'BEE' }, 10)!;
+    // Seat 1 finds 'E' (1 letter found, 2 occurrences)
+    s = apply(s, 1, { type: 'guessLetter', letter: 'E' }, 20)!;
+    // Seat 1 guesses 'Z' (wrong -> passes to seat 2)
+    s = apply(s, 1, { type: 'guessLetter', letter: 'Z' }, 30)!;
+    // Seat 2 finds 'B' -> completes word!
+    s = apply(s, 2, { type: 'guessLetter', letter: 'B' }, 40)!;
+    expect(s.lettersFound).toEqual([0, 1, 1]);
+    expect(s.wordsSolved).toEqual([0, 0, 1]);
+
+    // Round 1: seat 1 sets OWL, seat 2 solves directly
+    s = advanceRound(s, 50);
+    s = apply(s, 1, { type: 'setWord', word: 'OWL' }, 60)!;
+    s = apply(s, 2, { type: 'solve', solution: 'OWL' }, 70)!;
+    expect(s.lettersFound).toEqual([0, 1, 1]);
+    expect(s.wordsSolved).toEqual([0, 0, 2]);
+
+    // Round 2: seat 2 sets FOX, seat 0 fails 3 wrong solves -> hanged (0 words solved)
+    s = advanceRound(s, 80);
+    s = apply(s, 2, { type: 'setWord', word: 'FOX' }, 90)!;
+    s = apply(s, 0, { type: 'solve', solution: 'CAT' }, 100)!;
+    s = apply(s, 1, { type: 'solve', solution: 'DOG' }, 110)!;
+    s = apply(s, 0, { type: 'solve', solution: 'PIG' }, 120)!;
+    s = advanceRound(s, 130);
+    expect(s.phase).toBe('over');
+
+    const finalView = view(s, null);
+    expect(finalView.lettersFound).toEqual([0, 1, 1]);
+    expect(finalView.wordsSolved).toEqual([0, 0, 2]);
+  });
+
+  it('parseView tolerates absence of lettersFound/wordsSolved and rejects malformed ones', () => {
+    const full = JSON.parse(JSON.stringify(view(start(), 1))) as Record<string, unknown>;
+    const legacy = { ...full };
+    delete legacy.lettersFound;
+    delete legacy.wordsSolved;
+
+    const parsedLegacy = parseView(legacy);
+    expect(parsedLegacy).not.toBeNull();
+    expect(parsedLegacy!.lettersFound).toBeUndefined();
+    expect(parsedLegacy!.wordsSolved).toBeUndefined();
+
+    expect(parseView({ ...full, lettersFound: [1] })).toBeNull();
+    expect(parseView({ ...full, lettersFound: [1, -1, 0] })).toBeNull();
+    expect(parseView({ ...full, wordsSolved: [1, 2, 'x'] })).toBeNull();
+  });
 });

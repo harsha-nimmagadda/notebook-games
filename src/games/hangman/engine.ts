@@ -62,6 +62,10 @@ export interface HangmanState {
   roundEndAt: number;
   moves: number;
   rng: number;
+  /** Cumulative number of right letters found per seat across all rounds. */
+  lettersFound: number[];
+  /** Cumulative number of words solved per seat across all rounds. */
+  wordsSolved: number[];
 }
 
 export interface HangmanView {
@@ -85,6 +89,8 @@ export interface HangmanView {
   revealReason: 'solved' | 'hanged' | null;
   solver: Seat | null;
   moves: number;
+  lettersFound?: number[];
+  wordsSolved?: number[];
 }
 
 export type HangmanAction =
@@ -167,6 +173,8 @@ export function init(players: PlayerInfo[], settings: HangmanSettings, seed: num
     roundEndAt: 0,
     moves: 0,
     rng: seed,
+    lettersFound: new Array<number>(n).fill(0),
+    wordsSolved: new Array<number>(n).fill(0),
   };
 }
 
@@ -268,13 +276,19 @@ export function apply(s: HangmanState, seat: Seat, a: HangmanAction, now: number
         // Correct letter!
         const scores = s.scores.slice();
         scores[seat] = (scores[seat] ?? 0) + occurrences;
+        const lettersFound = s.lettersFound.slice();
+        lettersFound[seat] = (lettersFound[seat] ?? 0) + 1;
 
         if (isWordFullyRevealed(s.secretWord, newGuessedLetters)) {
           // Word solved!
           scores[seat] = (scores[seat] ?? 0) + SOLVE_BONUS;
+          const wordsSolved = s.wordsSolved.slice();
+          wordsSolved[seat] = (wordsSolved[seat] ?? 0) + 1;
           return {
             ...s,
             scores,
+            lettersFound,
+            wordsSolved,
             guessedLetters: newGuessedLetters,
             letterGuesses: newLetterGuesses,
             phase: 'reveal',
@@ -289,6 +303,7 @@ export function apply(s: HangmanState, seat: Seat, a: HangmanAction, now: number
         return {
           ...s,
           scores,
+          lettersFound,
           guessedLetters: newGuessedLetters,
           letterGuesses: newLetterGuesses,
           moves: s.moves + 1,
@@ -354,10 +369,13 @@ export function apply(s: HangmanState, seat: Seat, a: HangmanAction, now: number
         }
         const scores = s.scores.slice();
         scores[seat] = (scores[seat] ?? 0) + unrevealedCount + SOLVE_BONUS;
+        const wordsSolved = s.wordsSolved.slice();
+        wordsSolved[seat] = (wordsSolved[seat] ?? 0) + 1;
 
         return {
           ...s,
           scores,
+          wordsSolved,
           guessedLetters: Array.from(allLetters),
           phase: 'reveal',
           revealReason: 'solved',
@@ -446,6 +464,8 @@ export function view(s: HangmanState, seat: Seat | null): HangmanView {
     revealReason: s.revealReason,
     solver: s.solver,
     moves: s.moves,
+    lettersFound: s.lettersFound.slice(),
+    wordsSolved: s.wordsSolved.slice(),
   };
 }
 
@@ -486,6 +506,8 @@ export function parseView(x: unknown): HangmanView | null {
   if (x.revealReason !== null && x.revealReason !== 'solved' && x.revealReason !== 'hanged') return null;
   if (x.solver !== null && !isInt(x.solver, 0, n - 1)) return null;
   if (!isInt(moves, 0, 1e7)) return null;
+  if (x.lettersFound !== undefined && !isIntArray(x.lettersFound, n, 0, 100_000)) return null;
+  if (x.wordsSolved !== undefined && !isIntArray(x.wordsSolved, n, 0, 1000)) return null;
 
   return {
     n,
@@ -508,6 +530,8 @@ export function parseView(x: unknown): HangmanView | null {
     revealReason: x.revealReason,
     solver: x.solver,
     moves,
+    ...(x.lettersFound !== undefined ? { lettersFound: x.lettersFound } : {}),
+    ...(x.wordsSolved !== undefined ? { wordsSolved: x.wordsSolved } : {}),
   };
 }
 

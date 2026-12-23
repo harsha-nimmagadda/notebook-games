@@ -17,6 +17,7 @@ import {
   type HangmanView,
 } from './engine';
 import { createUI } from './ui';
+import { renderResults } from './results';
 
 const icon = `
   <path d="${svgPenLine(16, 86, 54, 86, 1)}" stroke="#3b3b3b" stroke-width="3.2"/>
@@ -123,6 +124,7 @@ const game: GameDef<HangmanState, HangmanAction, HangmanView, HangmanSettings> =
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;
