@@ -235,3 +235,69 @@ html[data-game="pen-fighters"] .pf-hero {
     font-size: 0.8rem;
   }
 }
+
+/* Play area, coach marks and the "?" button. */
+html[data-game="pen-fighters"] .pf-wrap {
+  position: relative;
+}
+
+html[data-game="pen-fighters"] .pf-coach {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%) rotate(-0.8deg);
+  z-index: 4;
+  width: min(92%, 360px);
+  padding: 10px 14px;
+  background: #fffaf0;
+  color: var(--pf-ink);
+  border: 3px solid var(--pf-ink);
+  border-radius: 12px;
+  box-shadow: 5px 6px 0 rgba(0, 0, 0, 0.55);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+html[data-game="pen-fighters"] .pf-coach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+html[data-game="pen-fighters"] .pf-coach-row span {
+  flex: 1;
+  font-family: var(--pf-title);
+}
+
+html[data-game="pen-fighters"] :is(.pf-coach-row button, .pf-help) {
+  min-height: 40px;
+  min-width: 64px;
+  padding: 2px 12px;
+  border: 2.5px solid var(--pf-ink);
+  border-radius: 9px;
+  background: #fffaf0;
+  color: var(--pf-ink);
+  font: 800 0.95rem var(--font);
+}
+
+html[data-game="pen-fighters"] .pf-coach-row button.primary {
+  background: var(--accent);
+  color: #fff;
+}
+
+html[data-game="pen-fighters"] .pf-help {
+  position: absolute;
+  right: 6px;
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  z-index: 3;
+  min-width: 40px;
+  width: 40px;
+  padding: 0;
+  border-radius: 50%;
+  background: #ffd60a;
+  font-family: var(--pf-title);
+  font-weight: 400;
+  font-size: 1.3rem;
+}

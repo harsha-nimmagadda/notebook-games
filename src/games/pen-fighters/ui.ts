@@ -10,6 +10,7 @@ import type { GameUI, Seat, UICtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
 import { chipCss } from './chips';
+import { addCoach } from './coach';
 import { aimFromDrag, drawAim, type Aim } from './aim';
 import { burstImpacts, drawBursts, drawFall, exitMotion, posesAt, shakeAt, type FxEnv } from './playback';
 import { FALL_MS, buildTimeline, type Timeline } from './replay';
@@ -223,6 +224,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   };
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
+  addCoach(wrap);
 
   // Canvas text and the cached obstacle labels need the web fonts: repaint once they are in.
   let gone = false;
