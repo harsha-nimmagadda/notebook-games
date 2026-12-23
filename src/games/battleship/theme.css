@@ -1,0 +1,136 @@
+/* Battleship "Fleet Command": a naval console. Everything scoped to this game. */
+html[data-game="battleship"] {
+  --bg: #081b2e;
+  --panel: #0e2843;
+  --panel-2: #163759;
+  --border: #3d6a9c;
+  --text: #eaf3ff;
+  --dim: #a3c2e4;
+  --accent: #7cf5c8;
+  --accent-ink: #04131f;
+  --danger: #ff8a80;
+  --warn: #ffc247;
+  --bs-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --bs-stencil: 'Saira Stencil One', 'Arial Black', sans-serif;
+  --font: 'IBM Plex Mono', ui-monospace, monospace;
+  color-scheme: dark;
+  background-color: #081b2e;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(143, 183, 227, .07) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(143, 183, 227, .07) 0 1px, transparent 1px 32px);
+  background-repeat: repeat;
+}
+html[data-game="battleship"] body { color: var(--text); font-size: 15px; }
+
+html[data-game="battleship"] :is(.mbar-title h2, .modal-title, .curtain-big, .game-name, .room-code) {
+  font-family: var(--bs-stencil);
+  font-weight: 400;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+html[data-game="battleship"] .mbar {
+  background: linear-gradient(#12304f, #0b2139);
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 6px;
+}
+html[data-game="battleship"] .mbar-title h2 { font-size: 1.25rem; color: var(--text); }
+html[data-game="battleship"] .mbar-status { font-size: .8rem; color: var(--dim); }
+/* The shell sets a dark player ink on --ink; keep text light on the console. */
+html[data-game="battleship"] .mbar-status.my-turn { color: var(--accent); }
+
+html[data-game="battleship"] :is(.icon-btn, .btn, .modal-close) {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  color: var(--text);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+html[data-game="battleship"] .btn { font-family: var(--bs-mono); text-transform: uppercase; letter-spacing: .05em; font-size: .85rem; }
+html[data-game="battleship"] .btn.big { font-size: 1rem; }
+html[data-game="battleship"] :is(.btn, .icon-btn):hover:not(:disabled) { background: #1f4a75; border-color: #8fb7e3; }
+html[data-game="battleship"] .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: none; }
+html[data-game="battleship"] .btn.primary:hover:not(:disabled) { background: #a5ffdc; }
+html[data-game="battleship"] .btn.danger { color: var(--danger); border-color: var(--danger); }
+
+html[data-game="battleship"] .strip .chip {
+  border: 1px solid color-mix(in srgb, var(--ink) 45%, #fff);
+  border-left: 5px solid color-mix(in srgb, var(--ink) 65%, #fff);
+  border-radius: 3px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--bs-mono);
+  font-size: .8rem;
+  font-weight: 500;
+}
+html[data-game="battleship"] .strip .chip .chip-score {
+  color: color-mix(in srgb, var(--ink) 35%, #fff);
+  font-size: .7rem;
+  letter-spacing: 1px;
+}
+html[data-game="battleship"] .strip .chip.active { box-shadow: 0 0 0 2px var(--accent); transform: translateY(-1px); }
+html[data-game="battleship"] .strip .chip.won { background: var(--accent); color: var(--accent-ink); }
+html[data-game="battleship"] .strip .chip.won .chip-score { color: var(--accent-ink); }
+
+html[data-game="battleship"] .modal {
+  background: #0c233b;
+  border: 1px solid #8fb7e3;
+  border-radius: 4px;
+  box-shadow: 0 0 0 4px #081b2e, 0 0 0 5px var(--border), 0 20px 60px rgba(0, 0, 0, .6);
+  color: var(--text);
+}
+html[data-game="battleship"] .modal-title { font-size: 1.25rem; }
+html[data-game="battleship"] .backdrop { background: rgba(2, 10, 20, .72); }
+
+html[data-game="battleship"] .turn-banner {
+  background: rgba(8, 27, 46, .95);
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  color: var(--text);
+  font-family: var(--bs-stencil);
+  font-weight: 400;
+  text-transform: uppercase;
+  font-size: clamp(1.4rem, 6.5vw, 2.4rem);
+  box-shadow: 0 0 24px rgba(124, 245, 200, .3);
+}
+
+/* Hand-off screen: a classified dossier (light card, so the player's dark ink name stays readable). */
+html[data-game="battleship"] .curtain {
+  background: repeating-linear-gradient(135deg, #0a1f35 0 18px, #0d2741 18px 36px);
+}
+html[data-game="battleship"] .curtain-card {
+  background: #e9e1c9;
+  color: #1c2430;
+  border-radius: 3px;
+  padding: 22px 18px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, .55);
+}
+html[data-game="battleship"] .curtain-card::before {
+  content: 'CLASSIFIED \00B7  EYES ONLY';
+  align-self: center;
+  border: 3px double #9b1c14;
+  color: #9b1c14;
+  font-family: var(--bs-stencil);
+  font-size: 1.15rem;
+  padding: 4px 12px;
+  transform: rotate(-4deg);
+}
+html[data-game="battleship"] .curtain-card .dim { color: #4c5563; }
+html[data-game="battleship"] .curtain-card .btn.primary { background: #12304f; border-color: #12304f; color: #eaf3ff; }
+
+/* Game page, lobby, forms */
+html[data-game="battleship"] :is(.panel, .slot, .chat) { border-radius: 4px; }
+html[data-game="battleship"] .rules { font-size: .85rem; line-height: 1.5; }
+html[data-game="battleship"] :is(.name-input, .code-input, .seat-name, .seat-kind, .game-select, .tiny-select, .chat-input) {
+  background: #eef4fb;
+  color: #12233a;
+  border-color: #8fb7e3;
+  border-radius: 3px;
+  font-family: var(--bs-mono);
+}
+html[data-game="battleship"] .seg { border-radius: 3px; }
+html[data-game="battleship"] .seg.on { background: rgba(124, 245, 200, .16); border-color: var(--accent); color: var(--text); }
+html[data-game="battleship"] :is(.chat.in-game, .toast) { background: #0e2843; color: var(--text); }
+html[data-game="battleship"] .tag.ok { background: rgba(124, 245, 200, .16); }
+
+html[data-game="battleship"] .bs-hero { width: 190px; max-width: 100%; flex: none; }
+html[data-game="battleship"] .bs-hero text { font-family: var(--bs-stencil); }

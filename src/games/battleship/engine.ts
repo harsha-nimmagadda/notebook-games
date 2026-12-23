@@ -746,13 +746,15 @@ export function summary(v: BSView): ViewSummary {
     };
   }
 
-  // Calculate scores (ships afloat per player)
-  const scores: number[] = new Array(v.n).fill(0);
+  // Ships afloat per player, shown as pips in the player strip.
+  const total = getFleetSpec(v.gridSize).length;
+  const pips = (afloat: number) => '\u25AE'.repeat(afloat) + '\u25AF'.repeat(Math.max(0, total - afloat));
+  const scores: string[] = new Array(v.n).fill(pips(0));
   if (v.myFleet) {
-    scores[v.myFleet.seat] = countShipsAfloat(v.myFleet);
+    scores[v.myFleet.seat] = pips(countShipsAfloat(v.myFleet));
   }
   for (const opp of v.opponents) {
-    scores[opp.seat] = opp.shipsAfloat;
+    scores[opp.seat] = pips(opp.shipsAfloat);
   }
 
   if (v.phase === 'over') {
@@ -763,7 +765,7 @@ export function summary(v: BSView): ViewSummary {
       status: 'Battle concluded',
       outcome: {
         winners,
-        text: v.winner !== null ? `Player ${v.winner + 1} rules the seas!` : 'All fleets sank!',
+        text: v.winner !== null ? 'Last fleet afloat rules the seas.' : 'All fleets sank!',
       },
     };
   }
