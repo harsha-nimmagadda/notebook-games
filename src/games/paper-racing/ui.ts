@@ -592,7 +592,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     if (pick >= 0 && myTurn()) {
       const c = candidatesFor(view!, viewer!)[pick]!;
       ctx.act({ ax: c.ax, ay: c.ay });
-    } else if (tap && myTurn() && tooSmall(e)) reframe();
+    } else if (tap && ((myTurn() && tooSmall(e)) || !userPanned)) reframe(); // the touch froze a camera glide: finish it
     updateHud();
     pc.redraw();
   };
