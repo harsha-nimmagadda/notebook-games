@@ -669,6 +669,76 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
 
   const pc = new PaperCanvas(canvasBox, draw, drawStatic);
 
+  // ---- coach marks (first open; reopenable with ? button; inside chalkboard area above keyboard) ----
+  const COACH_KEY = 'nb.hangman.coach';
+  const COACH = [
+    "The setter writes a secret word on the teacher's card (or taps Pick for me) with an optional hint.",
+    'Tap chalk letters or type A–Z to guess. Found letters are circled; misses are struck through and draw a stroke.',
+    'Know the whole word? Type it in Solve for +3 bonus points — careful, a wrong solve costs 2 strokes!',
+  ];
+  const coachSeen = (): boolean => {
+    try {
+      return localStorage.getItem(COACH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const coachDone = () => {
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
+  const coach = document.createElement('div');
+  coach.className = 'hangman-coach';
+  coach.hidden = true;
+  const helpBtn = document.createElement('button');
+  helpBtn.className = 'hangman-help';
+  helpBtn.type = 'button';
+  helpBtn.textContent = '?';
+  helpBtn.setAttribute('aria-label', 'How to play: show hints');
+  canvasBox.append(coach, helpBtn);
+
+  let coachStep = 0;
+  const showCoach = (i: number) => {
+    coachStep = i;
+    coach.hidden = false;
+    coach.replaceChildren();
+    const txt = document.createElement('div');
+    txt.className = 'hangman-coach-text';
+    txt.textContent = COACH[i]!;
+    const row = document.createElement('div');
+    row.className = 'hangman-coach-row';
+    const count = document.createElement('span');
+    count.textContent = `${i + 1} / ${COACH.length}`;
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.textContent = 'Skip';
+    skip.onclick = () => {
+      coach.hidden = true;
+      coachDone();
+    };
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'primary';
+    next.textContent = i + 1 < COACH.length ? 'Next' : 'Got it';
+    next.onclick = () => {
+      if (coachStep + 1 < COACH.length) showCoach(coachStep + 1);
+      else {
+        coach.hidden = true;
+        coachDone();
+      }
+    };
+    row.append(count, skip, next);
+    coach.append(txt, row);
+  };
+  helpBtn.onclick = () => {
+    sounds.chalkClick();
+    showCoach(0);
+  };
+  if (!coachSeen()) showCoach(0);
+
   // Redraw cached chalk art once the web fonts finish loading
   void Promise.all([
     document.fonts?.load(`400 32px ${CHALK_DISPLAY_FONT}`, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
@@ -1127,6 +1197,8 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       window.removeEventListener('keydown', onKeyDown);
       glyphCache.clear();
       finishedLayer.dispose();
+      coach.remove();
+      helpBtn.remove();
       pc.destroy();
       wrap.remove();
     },
