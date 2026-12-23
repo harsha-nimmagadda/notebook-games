@@ -38,28 +38,6 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   wrap.className = 'sos-wrap';
   wrap.style.cssText =
     'flex:1;min-height:0;min-width:0;display:flex;align-items:stretch;position:relative;width:100%;height:100%;user-select:none;';
-
-  // Portrait: stamp picker at bottom; Landscape: stamp picker on the right side near the thumb.
-  const styleEl = document.createElement('style');
-  styleEl.textContent =
-    '.sos-wrap{flex-direction:column}' +
-    '.sos-picker{flex:none;display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 12px calc(8px + env(safe-area-inset-bottom));z-index:2;touch-action:none}' +
-    '.sos-stamp{position:relative;width:72px;height:62px;padding:0;border:0;border-radius:12px;background:transparent;cursor:pointer;touch-action:none;transition:transform .14s ease,filter .14s ease,opacity .14s ease;display:inline-flex;align-items:center;justify-content:center;color:var(--ink,#1d4ed8);opacity:.78;transform:translateY(2px) scale(.96);filter:drop-shadow(0 2px 3px rgba(45,32,16,.28))}' +
-    '.sos-stamp[aria-pressed="true"]{opacity:1;transform:translateY(-6px) scale(1.06);filter:drop-shadow(0 7px 9px rgba(45,32,16,.42))}' +
-    '.sos-stamp:focus-visible{outline:3px solid var(--ink,#1d4ed8);outline-offset:3px}' +
-    '.sos-stamp svg{width:100%;height:100%;display:block;pointer-events:none}' +
-    '.sos-stamp .stamp-pad{fill:#51453c;transition:fill .14s ease}' +
-    '.sos-stamp .stamp-glyph{fill:#efe8d8;transition:fill .14s ease}' +
-    '.sos-stamp[aria-pressed="true"] .stamp-pad{fill:var(--ink,#1d4ed8)}' +
-    '.sos-stamp[aria-pressed="true"] .stamp-glyph{fill:#fffdf7}' +
-    '.sos-stamp .stamp-ring{stroke:rgba(255,253,247,.35);fill:none;stroke-width:1.4}' +
-    '.sos-stamp[aria-pressed="true"] .stamp-ring{stroke:rgba(255,253,247,.82)}' +
-    '@media (orientation:landscape){' +
-    '.sos-wrap{flex-direction:row}' +
-    '.sos-picker{flex-direction:column;padding:10px 10px 10px 4px;gap:14px}' +
-    '.sos-stamp[aria-pressed="true"]{transform:translateX(-5px) scale(1.06)}' +
-    '}';
-  wrap.append(styleEl);
   ctx.mount.append(wrap);
 
   const makeStampButton = (letter: SOSLetter): HTMLButtonElement => {

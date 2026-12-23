@@ -1,0 +1,241 @@
+/* SOS: puzzle-magazine newsprint, rubber stamps and highlighter stripes. Everything scoped to this game. */
+html[data-game="sos"] {
+  --bg: #f4efe2;
+  --panel: #fbf8ef;
+  --panel-2: #ede5d4;
+  --border: #b8aa8f;
+  --accent: #1d4ed8;
+  --stamp-font: 'American Typewriter', 'Rockwell', 'Courier New', monospace;
+}
+
+html[data-game="sos"] body {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, .42), transparent 62%),
+    repeating-linear-gradient(0deg, rgba(105, 80, 42, .035) 0 2px, transparent 2px 6px),
+    #cbb793;
+}
+
+html[data-game="sos"] .mbar {
+  background: linear-gradient(#fbf8ef, #f1ead9);
+  border-bottom: 2px solid #2b2b2b;
+  box-shadow: 0 3px 8px -4px rgba(45, 32, 16, .35);
+}
+
+html[data-game="sos"] .mbar-title h2 {
+  font-family: var(--stamp-font);
+  font-weight: 900;
+  font-size: 1.4rem;
+  letter-spacing: .04em;
+  color: #222226;
+}
+
+html[data-game="sos"] .strip {
+  gap: 8px;
+  padding-top: 7px;
+}
+
+html[data-game="sos"] .strip .chip {
+  position: relative;
+  border: 1.5px solid #2b2b2b;
+  border-top: 4px solid var(--ink);
+  border-radius: 4px;
+  padding: 5px 10px 4px;
+  min-height: 34px;
+  background: #fffdf7;
+  color: #222226;
+  box-shadow: 1px 2px 4px rgba(45, 32, 16, .24);
+  font-family: 'Patrick Hand', var(--font);
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+html[data-game="sos"] .strip .chip.active {
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 2px 5px 8px rgba(45, 32, 16, .32), 0 0 0 2px var(--ink);
+}
+
+html[data-game="sos"] .strip .chip.won {
+  background: linear-gradient(#fef08a, #fde047);
+  color: #222226;
+  border-color: #222226;
+}
+
+html[data-game="sos"] .strip .chip .chip-score {
+  font-family: var(--stamp-font);
+  font-size: 1.15rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--ink);
+}
+
+html[data-game="sos"] .btn {
+  border: 1.5px solid #2b2b2b;
+  border-radius: 6px;
+  background: #fffdf7;
+  color: #222226;
+  box-shadow: 0 2px 0 rgba(34, 34, 38, .35);
+}
+
+html[data-game="sos"] .btn.primary {
+  background: #1d4ed8;
+  color: #fff;
+  border-color: #15389c;
+  box-shadow: 0 2px 0 #15389c;
+}
+
+html[data-game="sos"] .btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+html[data-game="sos"] .modal {
+  background:
+    radial-gradient(circle at 20% 10%, rgba(255, 255, 255, .5), transparent 60%),
+    #f8f3e6;
+  border: 2px solid #2b2b2b;
+  border-radius: 6px;
+  box-shadow: 0 14px 40px rgba(40, 30, 12, .38);
+}
+
+html[data-game="sos"] .modal-head {
+  border-bottom: 1.5px solid rgba(34, 34, 38, .22);
+}
+
+html[data-game="sos"] .modal-head .modal-title {
+  font-family: var(--stamp-font);
+  font-size: 1.4rem;
+  font-weight: 900;
+  color: #222226;
+}
+
+html[data-game="sos"] .turn-banner {
+  background: #fbf8ef;
+  border: 2.5px solid var(--ink);
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: var(--stamp-font);
+  font-weight: 900;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  box-shadow: 3px 6px 12px rgba(45, 32, 16, .35);
+}
+
+html[data-game="sos"] .turn-banner::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px dashed var(--ink);
+  opacity: .45;
+  pointer-events: none;
+}
+
+html[data-game="sos"] .sos-hero {
+  width: 150px;
+  height: 150px;
+  flex: none;
+  filter: drop-shadow(2px 4px 5px rgba(45, 32, 16, .3));
+  transform: rotate(-2.5deg);
+}
+
+html[data-game="sos"] .sos-wrap {
+  position: relative;
+  flex-direction: column;
+}
+
+html[data-game="sos"] .sos-wrap .paper-box {
+  padding: 0;
+}
+
+/* Stamp picker */
+html[data-game="sos"] .sos-picker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 6px 12px calc(8px + env(safe-area-inset-bottom));
+  z-index: 2;
+  touch-action: none;
+}
+
+html[data-game="sos"] .sos-stamp {
+  position: relative;
+  width: 72px;
+  height: 62px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform .14s ease, filter .14s ease, opacity .14s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink, #1d4ed8);
+  opacity: .78;
+  transform: translateY(2px) scale(.96);
+  filter: drop-shadow(0 2px 3px rgba(45, 32, 16, .28));
+}
+
+html[data-game="sos"] .sos-stamp[aria-pressed="true"] {
+  opacity: 1;
+  transform: translateY(-6px) scale(1.06);
+  filter: drop-shadow(0 7px 9px rgba(45, 32, 16, .42));
+}
+
+html[data-game="sos"] .sos-stamp:focus-visible {
+  outline: 3px solid var(--ink, #1d4ed8);
+  outline-offset: 3px;
+}
+
+html[data-game="sos"] .sos-stamp svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
+html[data-game="sos"] .sos-stamp .stamp-pad {
+  fill: #51453c;
+  transition: fill .14s ease;
+}
+
+html[data-game="sos"] .sos-stamp .stamp-glyph {
+  fill: #efe8d8;
+  transition: fill .14s ease;
+}
+
+html[data-game="sos"] .sos-stamp[aria-pressed="true"] .stamp-pad {
+  fill: var(--ink, #1d4ed8);
+}
+
+html[data-game="sos"] .sos-stamp[aria-pressed="true"] .stamp-glyph {
+  fill: #fffdf7;
+}
+
+html[data-game="sos"] .sos-stamp .stamp-ring {
+  stroke: rgba(255, 253, 247, .35);
+  fill: none;
+  stroke-width: 1.4;
+}
+
+html[data-game="sos"] .sos-stamp[aria-pressed="true"] .stamp-ring {
+  stroke: rgba(255, 253, 247, .82);
+}
+
+@media (orientation: landscape) {
+  html[data-game="sos"] .sos-wrap {
+    flex-direction: row;
+  }
+
+  html[data-game="sos"] .sos-picker {
+    flex-direction: column;
+    padding: 10px 10px 10px 4px;
+    gap: 14px;
+  }
+
+  html[data-game="sos"] .sos-stamp[aria-pressed="true"] {
+    transform: translateX(-5px) scale(1.06);
+  }
+}
