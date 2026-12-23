@@ -90,6 +90,12 @@ interface Shot {
   landed: boolean;
 }
 
+const COACH_KEY = 'nb.battleship.coach';
+const COACH = [
+  'Deploy: drag a ship to move it, tap it to rotate. It floats above your finger, and the outline shows where it will land.',
+  'Fire: hold a finger on enemy waters, slide to aim, let go to shoot. Slide off the chart to cancel.',
+  'A burning cross is a hit, hollow ripples are a miss. Tap the small chart to see the other side.',
+];
 const TOP = 36; // title + column letters above a board
 const SIDE = 16; // row numbers left of a board
 
@@ -139,6 +145,41 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   const actions = h('div', { class: 'bs-actions' });
   const root = h('div', { class: 'bs-root' }, hud, tabs, boardBox, actions);
   ctx.mount.append(root);
+
+  // ---- coach marks (first open; reopen with the ? button) ----
+  const coach = h('div', { class: 'bs-coach', attrs: { role: 'dialog', 'aria-label': 'Battle briefing', hidden: '' } });
+  const coachDone = () => {
+    coach.hidden = true;
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* private mode */
+    }
+  };
+  const showCoach = (i: number) => {
+    const last = i === COACH.length - 1;
+    coach.hidden = false;
+    coach.replaceChildren(
+      h('p', { class: 'bs-coach-step', text: `Briefing ${i + 1}/${COACH.length}` }),
+      h('p', { class: 'bs-coach-text', text: COACH[i]! }),
+      h(
+        'div',
+        { class: 'bs-coach-row' },
+        button('Skip', coachDone, 'small'),
+        button(last ? 'Got it' : 'Next', () => (last ? coachDone() : showCoach(i + 1)), 'small primary'),
+      ),
+    );
+  };
+  const help = h('button', { class: 'icon-btn bs-help', text: '?', attrs: { type: 'button', 'aria-label': 'Show the briefing' }, on: { click: () => showCoach(0) } });
+  hud.append(help);
+  root.append(coach);
+  let seenCoach = false;
+  try {
+    seenCoach = localStorage.getItem(COACH_KEY) === '1';
+  } catch {
+    /* private mode */
+  }
+  if (!seenCoach) showCoach(0);
 
   // ---- layout ----
   const slots = (w: number, ht: number): Slot[] => {

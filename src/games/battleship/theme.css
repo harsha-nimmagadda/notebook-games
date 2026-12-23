@@ -212,3 +212,22 @@ html[data-game="battleship"] .bs-board.shake canvas { animation: bs-shake .28s l
 @media (prefers-reduced-motion: reduce) {
   html[data-game="battleship"] .bs-board.shake canvas { animation: none; }
 }
+html[data-game="battleship"] .bs-help { width: 34px; height: 34px; }
+html[data-game="battleship"] .bs-coach {
+  position: absolute;
+  z-index: 4;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  margin: 0 auto;
+  max-width: 380px;
+  padding: 12px 14px;
+  background: #0c233b;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .6);
+}
+html[data-game="battleship"] .bs-coach-step { margin: 0; font: 400 14px var(--bs-stencil); color: var(--accent); text-transform: uppercase; }
+html[data-game="battleship"] .bs-coach-text { margin: 6px 0 10px; font-size: 13px; line-height: 1.45; }
+html[data-game="battleship"] .bs-coach-row { display: flex; justify-content: space-between; gap: 8px; }
+html[data-game="battleship"] .bs-root { position: relative; }
