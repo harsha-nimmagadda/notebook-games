@@ -179,3 +179,68 @@ html[data-game="name-place-animal-thing"] .npat-cell-invalid { text-decoration: 
 html[data-game="name-place-animal-thing"] .npat-pts-bubble { font-family: var(--marker); margin-left: 6px; color: var(--red); }
 html[data-game="name-place-animal-thing"] .npat-active-challenge-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 2px dashed #a8420a; border-radius: 6px; background: #fff6e8; }
 html[data-game="name-place-animal-thing"] .npat-vote-btn-group { display: flex; gap: 10px; }
+
+/* ---- writing form ---- */
+html[data-game="name-place-animal-thing"] .npat-head-mid { flex: 1; min-width: 0; line-height: 1.2; }
+html[data-game="name-place-animal-thing"] .npat-head-mid .npat-timer-pill { text-align: left; font-size: .95rem; }
+html[data-game="name-place-animal-thing"] .npat-round { font-weight: 700; }
+html[data-game="name-place-animal-thing"] .npat-progress-bar-fill { width: 100%; transform-origin: left; transition: transform .2s linear; }
+html[data-game="name-place-animal-thing"] .npat-others { display: flex; flex-wrap: wrap; gap: 4px; }
+html[data-game="name-place-animal-thing"] .npat-others:empty { display: none; }
+html[data-game="name-place-animal-thing"] .npat-who { padding: 0 7px; border: 1px solid currentColor; border-radius: 3px; font-size: .9rem; line-height: 1.5; white-space: nowrap; }
+html[data-game="name-place-animal-thing"] .npat-form { display: flex; flex-direction: column; }
+html[data-game="name-place-animal-thing"] .npat-row { display: flex; align-items: flex-end; gap: 10px; min-height: 54px; padding: 4px 0; }
+html[data-game="name-place-animal-thing"] .npat-row-label { flex: none; width: 5.2em; padding-bottom: 7px; font-family: var(--type); font-size: 1rem; }
+html[data-game="name-place-animal-thing"] .npat-row .npat-input { flex: 1; height: 44px; }
+html[data-game="name-place-animal-thing"] .npat-row-final { flex: 1; min-width: 0; overflow-wrap: anywhere; border-bottom: 1.5px solid #6d82a8; font-size: 1.3rem; }
+html[data-game="name-place-animal-thing"] .npat-handed { font-family: var(--type); color: #11692f; }
+html[data-game="name-place-animal-thing"] .npat-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: auto;
+  padding: 6px 0 2px;
+  background: #fffef9;
+}
+html[data-game="name-place-animal-thing"] .npat-hint { flex: 1; min-width: 0; font-family: var(--type); font-size: .85rem; color: #4a4034; }
+html[data-game="name-place-animal-thing"] .npat-stop {
+  min-width: 132px;
+  min-height: 52px;
+  border: 3px solid #6e120d;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 30%, #d8433a, #b3261e 60%, #8f1c16);
+  color: #fff;
+  font-family: var(--marker);
+  font-size: 1.6rem;
+  letter-spacing: .06em;
+  box-shadow: 0 5px 0 #6e120d, 0 7px 10px rgba(60, 20, 10, .35);
+  margin-bottom: 5px;
+}
+html[data-game="name-place-animal-thing"] .npat-stop[aria-disabled="true"] { background: #e6dfd0; border-color: #6a5f50; color: #4a4034; box-shadow: 0 3px 0 #6a5f50; }
+html[data-game="name-place-animal-thing"] .npat-stop:active:not([aria-disabled="true"]) { transform: translateY(4px); box-shadow: 0 1px 0 #6e120d; }
+
+/* Keyboard open on a phone: drop the shell chrome, tighten the sheet, fit the visible viewport. */
+@media (max-width: 600px), (pointer: coarse) and (max-height: 560px) {
+  html.npat-typing[data-game="name-place-animal-thing"] .mbar,
+  html.npat-typing[data-game="name-place-animal-thing"] .strip { display: none; }
+  html.npat-typing[data-game="name-place-animal-thing"] .match { height: var(--npat-vvh, 100dvh); }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-desk { padding: 2px 4px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-board { padding: 3px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-clip,
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-hint { display: none; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-container { padding: 4px 10px; gap: 3px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-header-bar { padding-bottom: 2px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-letter-stamp { width: 36px; height: 36px; font-size: 1.4rem; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-head-mid { display: flex; flex-wrap: wrap; column-gap: 10px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-others { flex-wrap: nowrap; overflow: hidden; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-who { font-size: .78rem; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-row { min-height: 45px; padding: 0; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-row .npat-input { height: 40px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-footer { padding-top: 2px; }
+  html.npat-typing[data-game="name-place-animal-thing"] .npat-stop { min-height: 44px; }
+}
