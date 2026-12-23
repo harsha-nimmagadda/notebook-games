@@ -170,9 +170,7 @@ html[data-game="name-place-animal-thing"] .npat-challenge-btn {
 html[data-game="name-place-animal-thing"] .npat-btn:disabled { opacity: .5; }
 html[data-game="name-place-animal-thing"] .npat-btn-no { color: #9d1f18; border-color: #9d1f18; }
 html[data-game="name-place-animal-thing"] .npat-btn-ready { color: #11692f; border-color: #11692f; }
-html[data-game="name-place-animal-thing"] .npat-badge-tag { font-size: .8rem; margin-left: 6px; padding: 1px 5px; border: 1px solid #6a5f50; border-radius: 4px; color: #4a4034; }
 html[data-game="name-place-animal-thing"] .npat-cell-invalid { text-decoration: line-through; }
-html[data-game="name-place-animal-thing"] .npat-pts-bubble { font-family: var(--marker); margin-left: 6px; color: var(--red); }
 html[data-game="name-place-animal-thing"] .npat-active-challenge-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 2px dashed #a8420a; border-radius: 6px; background: #fff6e8; }
 html[data-game="name-place-animal-thing"] .npat-vote-btn-group { display: flex; gap: 10px; }
 

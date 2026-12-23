@@ -47,7 +47,7 @@ export function renderReview({ ctx, v, me, canAct, written, reducedMotion }: Rev
   const stars: number[] = [];
   const name = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
   const button = (cls: string, markup: string, text: string, onClick: () => void) => {
-    const b = h('button', { class: cls, attrs: { type: 'button' }, on: { click: () => (ctx.sound('click'), onClick()) } });
+    const b = h('button', { class: cls, attrs: { type: 'button' }, on: { click: onClick } });
     b.append(icon(markup, 'npat-ico'), h('span', { text }));
     return b;
   };

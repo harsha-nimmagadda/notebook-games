@@ -368,6 +368,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     else {
       review = renderReview({ ctx, v, me, canAct, written, reducedMotion: reducedMotion() });
       body = review.nodes;
+      sounds.grade(review.ticks, review.stars);
     }
     clear(container);
     container.append(...header(v), ...body);
@@ -412,6 +413,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
       lastDraftSent = JSON.stringify(localDraft);
     }
 
+    const votedBefore = view?.activeChallenge?.votedSeats.length ?? 0;
+    const challengeBefore = view?.activeChallenge?.challengeSeq;
     let stopped = false;
     if (newView.stopSeq !== lastStopSeq) {
       lastStopSeq = newView.stopSeq;
@@ -429,6 +432,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
     render();
     if (stopped) slam();
+    const ch = newView.activeChallenge;
+    if (ch && (ch.challengeSeq !== challengeBefore || ch.votedSeats.length > votedBefore)) sounds.vote();
     clock ??= setInterval(updateTimers, 200);
   };
 
