@@ -419,6 +419,72 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   const pc = new PaperCanvas(wrap, draw, drawStatic);
   wrap.append(picker);
 
+  // ---- coach marks (first open; reopen with the ? button) ----
+  const COACH_KEY = 'nb.sos.coach';
+  const COACH = [
+    'Pick your S or O stamp — tap or swipe across the stamps to switch.',
+    'Tap any empty square to stamp your letter. Slide off before lifting to cancel.',
+    'Spell S-O-S across, down, or diagonally to score and earn an extra turn!',
+  ];
+  const coachSeen = (): boolean => {
+    try {
+      return localStorage.getItem(COACH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const coachDone = () => {
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
+  const coach = document.createElement('div');
+  coach.className = 'sos-coach';
+  coach.hidden = true;
+  const helpBtn = document.createElement('button');
+  helpBtn.className = 'sos-help';
+  helpBtn.type = 'button';
+  helpBtn.textContent = '?';
+  helpBtn.setAttribute('aria-label', 'How to play: show hints');
+  wrap.append(coach, helpBtn);
+  let coachStep = 0;
+  const showCoach = (i: number) => {
+    coachStep = i;
+    coach.hidden = false;
+    coach.replaceChildren();
+    const txt = document.createElement('div');
+    txt.className = 'sos-coach-text';
+    txt.textContent = COACH[i]!;
+    const row = document.createElement('div');
+    row.className = 'sos-coach-row';
+    const count = document.createElement('span');
+    count.textContent = `${i + 1} / ${COACH.length}`;
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.textContent = 'Skip';
+    skip.onclick = () => {
+      coach.hidden = true;
+      coachDone();
+    };
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'primary';
+    next.textContent = i + 1 < COACH.length ? 'Next' : 'Got it';
+    next.onclick = () => {
+      if (coachStep + 1 < COACH.length) showCoach(coachStep + 1);
+      else {
+        coach.hidden = true;
+        coachDone();
+      }
+    };
+    row.append(count, skip, next);
+    coach.append(txt, row);
+  };
+  helpBtn.onclick = () => showCoach(0);
+  if (!coachSeen()) showCoach(0);
+
   const hitCell = (px: number, py: number): { r: number; c: number } | null => {
     const v = view;
     if (!v) return null;
@@ -652,6 +718,8 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       pc.canvas.removeEventListener('pointercancel', onCancel);
       window.removeEventListener('keydown', onKeyDown);
       stampCache.clear();
+      coach.remove();
+      helpBtn.remove();
       pc.destroy();
       wrap.remove();
     },
