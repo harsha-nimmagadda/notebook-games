@@ -9,7 +9,9 @@ import { drawCar, drawNumber } from './cars';
 import { bakeScene, PAPER, trackBounds, type Rect } from './art';
 import { frameTurn, frameWatch } from './camera';
 import { candidatesFor, trackFor, type CarState, type PRAction, type PRSettings, type PRView } from './engine';
+import { CRASH_MS, drawConfetti, drawFlag, drawSmoke, FINISH_MS } from './fx';
 import { Gesture } from './gesture';
+import { sounds } from './sounds';
 import { isSegmentOnTrack, type Point, type Track } from './tracks';
 
 const MOVE_MS = 380;
@@ -38,6 +40,8 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
   let moveAnimStart = 0;
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   let moveDur = MOVE_MS;
+  let crash: { seat: Seat; start: number } | null = null;
+  let finishStart = -FINISH_MS;
   let lastMoves = -1;
   let lastTurn = -1;
 
@@ -243,7 +247,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     g.restore();
   };
 
-  const drawCars = (g: CanvasRenderingContext2D, v: PRView, poses: ReturnType<typeof carPose>[]) => {
+  const drawCars = (g: CanvasRenderingContext2D, v: PRView, poses: ReturnType<typeof carPose>[], now: number) => {
     // The car to move is drawn last so neighbours never cover it.
     const order = v.cars.map((_, i) => i).sort((a, b) => Number(a === v.turn) - Number(b === v.turn));
     for (const seat of order) {
@@ -260,11 +264,14 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
         g.stroke();
         g.restore();
       }
-      drawCar(g, seat, p.x, p.y, poses[seat]!.angle, zoom, car.out ? 0.45 : 1);
+      // A crashed car spins out and settles back to its heading.
+      const spun = crash?.seat === seat ? progress(now, crash.start, CRASH_MS) : 1;
+      drawCar(g, seat, p.x, p.y, poses[seat]!.angle + (1 - spun) * Math.PI * 4, zoom, car.out ? 0.45 : 1);
       drawNumber(g, seat, p.x, p.y, zoom);
       if (car.out) drawBadge(g, 'OUT', p.x, p.y - zoom * 0.55 - 6);
       else if (car.finished) drawBadge(g, 'FINISH', p.x, p.y - zoom * 0.55 - 6);
-      else if (car.skipTurns > 0) drawBadge(g, `PIT ${car.skipTurns}`, p.x, p.y - zoom * 0.55 - 6);
+      else if (car.skipTurns > 0) drawBadge(g, `MISSES ${car.skipTurns}`, p.x, p.y - zoom * 0.55 - 6);
+      if (spun < 1) drawSmoke(g, p.x, p.y, zoom, spun);
     }
   };
 
@@ -287,9 +294,14 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     const poses = v.cars.map((_, seat) => carPose(v, seat, now));
     v.cars.forEach((car, seat) => drawTrail(g, car, seat, poses[seat]!));
     g.restore();
-    drawCars(g, v, poses);
+    drawCars(g, v, poses, now);
+    for (const seat of v.winners ?? []) {
+      const p = toScreen(poses[seat]!);
+      drawFlag(g, p.x + zoom * 0.35, p.y - zoom * 0.25, Math.max(22, zoom * 0.8), reduced?.matches ? 0 : now / 110);
+    }
 
     if (myTurn()) drawPicker(g, v, viewer!, w);
+    drawConfetti(g, w, h, now - finishStart);
   };
 
   const drawCrossMark = (g: CanvasRenderingContext2D, p: Point, r: number, color: string) => {
@@ -595,26 +607,45 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
       const now = performance.now();
       const fresh = !prev || v.moves < prev.moves || v.track !== prev.track || v.trackSeed !== prev.trackSeed;
 
+      if (fresh) {
+        moveAnimSeat = -1;
+        crash = null;
+        finishStart = -FINISH_MS;
+      }
+      let animMs = 0;
       if (!fresh && prev && v.moves > prev.moves) {
-        // Detect which car moved or crashed for sound + segment animation.
-        let movedSeat = prev.turn;
-        for (let i = 0; i < v.cars.length; i++) {
-          const a = v.cars[i]!.pos;
-          const b = prev.cars[i]!.pos;
-          if (a.x !== b.x || a.y !== b.y) {
-            movedSeat = i;
-            break;
+        // The car that was to move is the one that moved or crashed.
+        const seat = prev.turn;
+        const before = prev.cars[seat]!;
+        const car = v.cars[seat]!;
+        const speed = Math.hypot(car.vel.x, car.vel.y);
+        const was = Math.hypot(before.vel.x, before.vel.y);
+        if (car.crashes > before.crashes) {
+          sounds.crash();
+          try {
+            navigator.vibrate?.(25);
+          } catch {
+            /* not supported */
           }
-        }
-        const prevCar = prev.cars[movedSeat]!;
-        const nextCar = v.cars[movedSeat]!;
-        if (nextCar.crashes > prevCar.crashes) {
-          ctx.sound('hit');
+          if (!reduced?.matches) {
+            crash = { seat, start: now };
+            animMs = CRASH_MS;
+          }
         } else {
-          moveAnimSeat = movedSeat;
+          moveAnimSeat = seat;
           moveAnimStart = now;
           moveDur = reduced?.matches ? 0 : MOVE_MS;
-          ctx.sound(nextCar.finished ? 'claim' : 'pen');
+          animMs = moveDur;
+          sounds.engine(was, speed);
+          const swerve = Math.abs(Math.atan2(before.vel.x * car.vel.y - before.vel.y * car.vel.x, before.vel.x * car.vel.x + before.vel.y * car.vel.y));
+          if (was >= 3 && (swerve > 0.3 || speed < was - 0.9)) sounds.tyres(was);
+        }
+        if ((car.finished && !before.finished) || (v.winners?.length && !prev.winners)) {
+          sounds.flag();
+          if (!reduced?.matches) {
+            finishStart = now;
+            animMs = FINISH_MS;
+          }
         }
       }
 
@@ -635,7 +666,8 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
       lastMoves = v.moves;
       lastTurn = v.turn;
       updateHud();
-      pc.animate(MOVE_MS + 60);
+      if (animMs) pc.animate(animMs + 40);
+      else pc.redraw();
     },
     destroy() {
       cancelAnimationFrame(camRaf);
