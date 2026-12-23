@@ -289,11 +289,12 @@ html[data-game="pen-fighters"] .pf-coach-row button.primary {
 
 html[data-game="pen-fighters"] .pf-help {
   position: absolute;
-  right: 6px;
-  bottom: calc(6px + env(safe-area-inset-bottom));
+  right: 3px;
+  top: 2px;
   z-index: 3;
-  min-width: 40px;
-  width: 40px;
+  min-width: 36px;
+  width: 36px;
+  min-height: 36px;
   padding: 0;
   border-radius: 50%;
   background: #ffd60a;
@@ -352,4 +353,58 @@ html[data-game="pen-fighters"] .pf-replay canvas {
   height: auto;
   border: 3px solid var(--pf-ink);
   border-radius: 8px;
+}
+
+/* Short landscape: title and players move into a side column so the desk gets the full height. */
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="pen-fighters"] .match {
+    display: grid;
+    grid-template-columns: 168px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  html[data-game="pen-fighters"] .match .mbar {
+    grid-column: 1;
+    grid-row: 1;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding-left: calc(6px + env(safe-area-inset-left));
+    padding-right: 6px;
+    border-right: 3px solid var(--pf-ink);
+  }
+
+  html[data-game="pen-fighters"] .match .mbar-title {
+    order: 1;
+    flex-basis: 100%;
+    display: block;
+  }
+
+  html[data-game="pen-fighters"] .match .mbar-btns {
+    margin-left: auto;
+  }
+
+  html[data-game="pen-fighters"] .match .strip {
+    grid-column: 1;
+    grid-row: 2;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
+    overflow-y: auto;
+    min-height: 0;
+    padding-left: calc(6px + env(safe-area-inset-left));
+    border-right: 3px solid var(--pf-ink);
+    border-bottom: 0;
+  }
+
+  html[data-game="pen-fighters"] .match .strip .chip {
+    flex: none;
+    justify-content: space-between;
+  }
+
+  html[data-game="pen-fighters"] .match .stage-wrap {
+    grid-column: 2;
+    grid-row: 1 / -1;
+    min-width: 0;
+  }
 }

@@ -3,7 +3,7 @@ import { penColor } from '../../paper/pen';
 import type { ResultsCtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import type { PFView } from './engine';
-import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
+import { drawBadge, drawObstacle, drawPenBody, drawShadow, penType } from './pens';
 import { burstImpacts, burstWord, drawBursts, drawFall, exitMotion, posesAt, type FxEnv } from './playback';
 import { FALL_MS, buildTimeline } from './replay';
 import { sounds } from './sounds';
@@ -42,7 +42,9 @@ export function renderResults(rc: ResultsCtx<PFView>): HTMLElement {
     row.style.setProperty('--ink', penColor(seat));
     if (rc.outcome.winners.includes(seat)) row.className = 'won';
     cell(row, rc.outcome.winners.includes(seat) ? '★' : `${i + 1}`);
-    cell(row, rc.players[seat]?.name ?? `Player ${seat + 1}`).className = 'pf-name';
+    const name = cell(row, rc.players[seat]?.name ?? `Player ${seat + 1}`);
+    name.className = 'pf-name';
+    name.title = penType(seat);
     const s = v.stats?.[seat];
     if (s) {
       cell(row, `${s.ko}`);

@@ -1,11 +1,9 @@
 /**
- * Pen Fighters canvas UI: open notebook desk, ballpoint pens, drag-back aim preview,
- * and deterministic keyframe replay with collision/fall effects.
+ * Pen Fighters canvas UI: the school desk, six toy pens, slingshot aiming and the deterministic keyframe
+ * replay with its effects.
  */
 import { PaperCanvas } from '../../paper/canvas';
-import {
-  penColor,
-} from '../../paper/pen';
+import { penColor } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
@@ -16,12 +14,7 @@ import { burstImpacts, drawBursts, drawFall, exitMotion, posesAt, shakeAt, type 
 import { FALL_MS, buildTimeline, type Timeline } from './replay';
 import { sounds } from './sounds';
 import type { PFAction, PFSettings, PFView } from './engine';
-import {
-  PEN_HALF_LEN,
-  PEN_RADIUS,
-  clamp,
-  type Impact,
-} from './physics';
+import { PEN_HALF_LEN, PEN_RADIUS, clamp, type Impact } from './physics';
 
 interface DragState {
   pointerId: number;
@@ -101,8 +94,10 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
 
   const replayCues = (v: PFView, tl: Timeline, wall: number) => {
     cue('flick', 0, wall, () => {
-      const first = v.frames[0];
-      sounds.flick(first ? 0.7 : 0.4);
+      // Flick strength, read back from how far the pen moved in the first frame.
+      const a = v.frames[0]?.p[v.lastFlickSeat];
+      const b = v.frames[1]?.p[v.lastFlickSeat];
+      sounds.flick(a && b ? clamp(Math.hypot(b[0] - a[0], b[1] - a[1]) / 19, 0, 1) : 0.5);
       sounds.roll(tl.total * 0.6);
     });
     v.impacts.forEach((hit, i) =>
@@ -219,7 +214,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     g.textBaseline = 'middle';
     g.letterSpacing = '1px';
     g.fillStyle = suddenDeath ? '#ff8a7a' : '#fff3d6';
-    g.fillText(badge, w / 2, TEXT_BAND / 2 + 2, w - 16);
+    g.fillText(badge, w / 2, TEXT_BAND / 2 + 2, w - 84);
     g.restore();
   };
 
