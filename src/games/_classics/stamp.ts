@@ -232,6 +232,8 @@ export interface DrawStampOpts {
   cell: number;
   seed: number;
   scale?: number;
+  scaleX?: number;
+  scaleY?: number;
   alpha?: number;
   drawBorder?: (g: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) => void;
 }
@@ -251,13 +253,14 @@ export function drawCachedStamp(g: CanvasRenderingContext2D, cache: StampSpriteC
   const offX = (rnd() - 0.5) * Math.min(2.2, o.cell * 0.05);
   const offY = (rnd() - 0.5) * Math.min(2.2, o.cell * 0.05);
   const drawSide = o.cell * 1.12;
-  const sc = o.scale ?? 1;
+  const sx = o.scaleX ?? o.scale ?? 1;
+  const sy = o.scaleY ?? o.scale ?? 1;
 
   g.save();
   if (o.alpha !== undefined) g.globalAlpha = o.alpha;
   g.translate(o.cx + offX, o.cy + offY);
   g.rotate(rot);
-  if (sc !== 1) g.scale(sc, sc);
+  if (sx !== 1 || sy !== 1) g.scale(sx, sy);
   g.drawImage(sprite, -drawSide / 2, -drawSide / 2, drawSide, drawSide);
   g.restore();
 }

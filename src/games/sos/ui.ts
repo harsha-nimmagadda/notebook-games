@@ -12,10 +12,15 @@ import {
   sosStripe,
 } from '../_classics/stamp';
 import type { GameUI, Seat, UICtx } from '../types';
-import { cellIndex, type SOSAction, type SOSLetter, type SOSSettings, type SOSView } from './engine';
+import { cellIndex, isOver, type SOSAction, type SOSLetter, type SOSSettings, type SOSView } from './engine';
+import { sounds } from './sounds';
 
-const LETTER_MS = 200;
-const LINE_MS = 320;
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STAMP_MS = REDUCED ? 0 : 220;
+const RING_MS = REDUCED ? 0 : 320;
+const STRIPE_MS = REDUCED ? 0 : 240;
+const STRIPE_GAP_MS = REDUCED ? 0 : 120;
+const TAG_MS = REDUCED ? 0 : 950;
 
 export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   let view: SOSView | null = null;
@@ -29,10 +34,12 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   /** Local time each cell / line appeared (for stamp animation). */
   const cellAt = new Map<number, number>();
   const lineAt = new Map<string, number>();
+  let tag: { n: number; r: number; c: number; color: string; at: number } | null = null;
+  const timers: number[] = [];
 
   let turnSeenAt = performance.now();
   let lastMoves = -1;
-  let timerRaf = 0;
+  let timerInterval = 0;
 
   const wrap = document.createElement('div');
   wrap.className = 'sos-wrap';
@@ -88,6 +95,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   const selectLetter = (letter: SOSLetter) => {
     if (selectedLetter === letter) return;
     selectedLetter = letter;
+    if (view) sounds.pick();
     updateButtons();
     pc.redraw();
   };
@@ -232,7 +240,8 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       const line = v.lines[i]!;
       const key = getLineKey(line.r1, line.c1, line.r3, line.c3);
       const start = lineAt.get(key) ?? 0;
-      const p = progress(now, start, LINE_MS);
+      const p = progress(now, start, STRIPE_MS);
+      if (p <= 0) continue;
 
       const x1 = ox + (line.c1 + 0.5) * cell;
       const y1 = oy + (line.r1 + 0.5) * cell;
@@ -259,9 +268,45 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
         const owner = v.owners[idx] ?? 0;
         const color = owner >= 0 ? penColor(owner) : PENCIL;
         const start = cellAt.get(idx) ?? 0;
-        const p = progress(now, start, LETTER_MS);
         const cx = ox + (c + 0.5) * cell;
         const cy = oy + (r + 0.5) * cell;
+
+        // Stamp drop + squash + rebound
+        let sx = 1;
+        let sy = 1;
+        let alpha = 1;
+        if (STAMP_MS > 0 && start > 0) {
+          const t = Math.min(1, Math.max(0, (now - start) / STAMP_MS));
+          if (t < 1) {
+            if (t < 0.42) {
+              const k = t / 0.42;
+              sx = 1.32 - 0.18 * k;
+              sy = 1.32 - 0.46 * k;
+              alpha = 0.45 + 0.55 * k;
+            } else {
+              const k = (t - 0.42) / 0.58;
+              const damp = Math.exp(-4.2 * k) * Math.cos(k * Math.PI * 1.5);
+              sx = 1 + 0.14 * damp;
+              sy = 1 - 0.14 * damp;
+            }
+          }
+        }
+
+        // Faint ink ring expanding on impact
+        if (RING_MS > 0 && start > 0) {
+          const rt = (now - (start + STAMP_MS * 0.35)) / RING_MS;
+          if (rt > 0 && rt < 1) {
+            const ease = 1 - (1 - rt) * (1 - rt);
+            g.save();
+            g.strokeStyle = color;
+            g.globalAlpha = (1 - rt) * 0.32;
+            g.lineWidth = Math.max(1, cell * 0.045 * (1 - rt * 0.5));
+            g.beginPath();
+            g.arc(cx, cy, cell * (0.24 + 0.34 * ease), 0, Math.PI * 2);
+            g.stroke();
+            g.restore();
+          }
+        }
 
         drawCachedStamp(g, stampCache, {
           letter,
@@ -270,9 +315,34 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
           cy,
           cell,
           seed: idx + 42,
-          alpha: Math.min(1, p * 1.5),
+          scaleX: sx,
+          scaleY: sy,
+          alpha,
         });
       }
+    }
+
+    // Floating multi-score tag ("×2", "×3", ...)
+    if (tag && TAG_MS > 0 && now >= tag.at && now - tag.at < TAG_MS) {
+      const q = (now - tag.at) / TAG_MS;
+      const tx = ox + (tag.c + 0.5) * cell;
+      const ty = oy + (tag.r + 0.2) * cell - q * cell * 0.65;
+      g.save();
+      g.globalAlpha = q < 0.68 ? 1 : 1 - (q - 0.68) / 0.32;
+      g.fillStyle = tag.color;
+      g.strokeStyle = '#fffdf7';
+      g.lineWidth = 4;
+      g.lineJoin = 'round';
+      g.font = `900 ${Math.round(Math.max(20, cell * 0.56))}px ${STAMP_FONT}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.translate(tx, ty);
+      g.rotate(-0.1);
+      const s = q < 0.16 ? 0.55 + (q / 0.16) * 0.65 : 1.2 - Math.min(0.2, (q - 0.16) * 0.5);
+      g.scale(s, s);
+      g.strokeText(`×${tag.n}`, 0, 0);
+      g.fillText(`×${tag.n}`, 0, 0);
+      g.restore();
     }
 
     // Turn timer bar under the board
@@ -406,11 +476,21 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   pc.canvas.addEventListener('pointercancel', onCancel);
   window.addEventListener('keydown', onKeyDown);
 
-  const timerLoop = () => {
-    timerRaf = 0;
-    if (!view || view.turnMs <= 0 || view.grid.every((c) => c !== '')) return;
-    pc.redraw();
-    timerRaf = requestAnimationFrame(timerLoop);
+  const syncTurnTimer = (v: SOSView) => {
+    const active = v.turnMs > 0 && !isOver(v);
+    if (active && !timerInterval) {
+      timerInterval = window.setInterval(() => {
+        if (!view || view.turnMs <= 0 || isOver(view)) {
+          clearInterval(timerInterval);
+          timerInterval = 0;
+          return;
+        }
+        pc.redraw();
+      }, 100);
+    } else if (!active && timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = 0;
+    }
   };
 
   return {
@@ -422,6 +502,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       if (fresh) {
         cellAt.clear();
         lineAt.clear();
+        tag = null;
       }
 
       // Track newly placed cells
@@ -431,16 +512,55 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
         }
       }
 
-      // Track newly formed SOS lines
+      // Track newly formed SOS lines, sweeping each new stripe in turn
+      let newLinesCount = 0;
+      const stripeBase = now + STAMP_MS * 0.55;
       for (const line of v.lines) {
         const key = getLineKey(line.r1, line.c1, line.r3, line.c3);
         if (!lineAt.has(key)) {
-          lineAt.set(key, fresh ? 0 : now + LETTER_MS * 0.4);
+          lineAt.set(key, fresh ? 0 : stripeBase + newLinesCount * STRIPE_GAP_MS);
+          newLinesCount++;
         }
       }
 
+      let animMs = Math.max(STAMP_MS, STAMP_MS * 0.35 + RING_MS);
       if (!fresh && prev && v.moves > prev.moves) {
-        ctx.sound(v.lastLines.length > 0 ? 'claim' : 'pen');
+        const thumpDelay = STAMP_MS > 0 ? Math.round(STAMP_MS * 0.32) : 0;
+        if (thumpDelay > 0) timers.push(window.setTimeout(() => sounds.thump(), thumpDelay));
+        else sounds.thump();
+
+        const scored = v.lastLines.length;
+        if (scored > 0) {
+          for (let i = 0; i < scored; i++) {
+            const delay = Math.round(STAMP_MS * 0.55 + i * STRIPE_GAP_MS);
+            timers.push(window.setTimeout(() => sounds.stripe(i + 1), delay));
+          }
+          if (v.lastLines.some((l) => ctx.localSeats.includes(l.seat))) {
+            try {
+              navigator.vibrate?.(15);
+            } catch {
+              /* ignore */
+            }
+          }
+          if (scored >= 2 && !REDUCED) {
+            const anchorR = v.lastMove?.row ?? v.lastLines[0]!.r2;
+            const anchorC = v.lastMove?.col ?? v.lastLines[0]!.c2;
+            tag = {
+              n: scored,
+              r: anchorR,
+              c: anchorC,
+              color: penColor(v.lastLines[0]!.seat),
+              at: stripeBase,
+            };
+            animMs = Math.max(animMs, STAMP_MS * 0.55 + TAG_MS);
+          }
+          animMs = Math.max(animMs, STAMP_MS * 0.55 + (scored - 1) * STRIPE_GAP_MS + STRIPE_MS);
+        }
+
+        if (isOver(v)) {
+          const winDelay = Math.round(STAMP_MS * 0.55 + Math.max(0, scored - 1) * STRIPE_GAP_MS + STRIPE_MS + 100);
+          timers.push(window.setTimeout(() => sounds.win(), winDelay));
+        }
       }
 
       if (v.moves !== lastMoves) {
@@ -462,14 +582,14 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
         pc.invalidateStatic();
       }
       updateButtons();
-      pc.animate(LETTER_MS + LINE_MS + 100);
+      if (REDUCED || fresh) pc.redraw();
+      else pc.animate(animMs + 60);
 
-      if (v.turnMs > 0 && !timerRaf) {
-        timerRaf = requestAnimationFrame(timerLoop);
-      }
+      syncTurnTimer(v);
     },
     destroy() {
-      cancelAnimationFrame(timerRaf);
+      clearInterval(timerInterval);
+      timers.forEach((t) => clearTimeout(t));
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerleave', onLeave);
       pc.canvas.removeEventListener('pointerdown', onDown);
