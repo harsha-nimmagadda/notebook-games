@@ -280,3 +280,49 @@ html[data-game="paper-racing"] .pr-preview figcaption { font: .75rem var(--pr-mo
 }
 
 html[data-game="paper-racing"] .big-sub { opacity: .95; font-family: var(--pr-mono); }
+
+/* Coach marks sit in the dock in place of the readout */
+html[data-game="paper-racing"] .pr-coach {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-family: var(--pr-mono);
+  font-size: .78rem;
+  color: #c9c9d1;
+}
+
+html[data-game="paper-racing"] .pr-coach[hidden] { display: none; }
+
+html[data-game="paper-racing"] .pr-coach p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: #fff;
+  font-size: .85rem;
+  line-height: 1.35;
+}
+
+html[data-game="paper-racing"] .pr-coach span { margin-right: auto; }
+
+html[data-game="paper-racing"] .pr-coach button {
+  min-height: 36px;
+  padding: 4px 14px;
+  border-radius: 6px;
+  border: 1px solid #55555f;
+  background: #26262c;
+  color: #fff;
+  font-family: var(--pr-hud);
+}
+
+html[data-game="paper-racing"] .pr-coach button:last-child { background: #ffd60a; border-color: #ffd60a; color: #141417; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="paper-racing"] .pr-dock.coaching { width: 190px; overflow-y: auto; }
+
+  html[data-game="paper-racing"] .pr-coach { flex: none; }
+
+  html[data-game="paper-racing"] .pr-dock.coaching .pr-controls { display: none; }
+
+  html[data-game="paper-racing"] .pr-dock.coaching .pr-readout { display: none; }
+}

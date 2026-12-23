@@ -17,6 +17,12 @@ import { isSegmentOnTrack, type Point, type Track } from './tracks';
 const MOVE_MS = 380;
 /** Segments at least this long leave skid marks. */
 const SKID_SPEED = 4;
+const COACH_KEY = 'nb.paper-racing.coach';
+const COACH = [
+  'Your speed carries over: the car keeps moving by last turn’s step.',
+  'Steer by picking one of 9 points. Hold one to preview, release on it to drive.',
+  'Brake early before corners. You can only change speed by one each turn.',
+];
 const MIN_ZOOM = 5;
 const MAX_ZOOM = 64;
 
@@ -81,7 +87,39 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     return b;
   };
 
-  dock.append(readout, crashBtn, controls);
+  // Coach marks take over the dock (first open; reopen with ?), so they never hide the track.
+  const coach = document.createElement('div');
+  coach.className = 'pr-coach';
+  coach.hidden = true;
+  coach.setAttribute('aria-live', 'polite');
+  const coachDone = () => {
+    coach.hidden = true;
+    dock.classList.remove('coaching');
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* private mode */
+    }
+  };
+  const showCoach = (i: number) => {
+    coach.hidden = false;
+    dock.classList.add('coaching');
+    const text = document.createElement('p');
+    text.textContent = COACH[i]!;
+    const count = document.createElement('span');
+    count.textContent = `${i + 1} / ${COACH.length}`;
+    const button = (label: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    const last = i + 1 >= COACH.length;
+    coach.replaceChildren(text, count, button('Skip', coachDone), button(last ? 'Got it' : 'Next', last ? coachDone : () => showCoach(i + 1)));
+  };
+
+  dock.append(coach, readout, crashBtn, controls);
   ctx.mount.append(wrap);
 
   const clampZoom = (z: number) => Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, z));
@@ -462,6 +500,7 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
     mkBtn('⛶', 'Show full track', () => {
       if (view) fitTrack(view);
     }),
+    mkBtn('?', 'How to drive: show hints', () => showCoach(0)),
   );
 
   /** Candidate under a screen position, only for points that can be played. */
@@ -584,6 +623,14 @@ export function createUI(ctx: UICtx<PRAction, PRSettings>): GameUI<PRView> {
   pc.canvas.addEventListener('pointercancel', onPointerCancel);
   pc.canvas.addEventListener('pointerleave', onPointerLeave);
   pc.canvas.addEventListener('wheel', onWheel, { passive: false });
+
+  let coachSeen = false;
+  try {
+    coachSeen = localStorage.getItem(COACH_KEY) === '1';
+  } catch {
+    /* private mode */
+  }
+  if (!coachSeen) showCoach(0);
 
   const updateHud = () => {
     const v = view;
