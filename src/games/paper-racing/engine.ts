@@ -4,6 +4,7 @@
 import type { GameEngine, PlayerInfo, Seat, ViewSummary } from '../types';
 import { clampInt, isInt, isObj, pick } from '../util';
 import { botMove } from './bot';
+import { addTurn, parseStats, startStats, type CarStats } from './stats';
 import {
   advanceGates,
   getTrack,
@@ -61,6 +62,8 @@ export interface CarState {
   out: boolean;
   finished: boolean;
   finishDist: number;
+  /** Figures for the results page; absent in views from older hosts. */
+  stats?: CarStats;
 }
 
 export interface PRState {
@@ -145,6 +148,7 @@ export function init(players: PlayerInfo[], settings: PRSettings, seed: number, 
       out: false,
       finished: false,
       finishDist: 0,
+      stats: startStats(sp),
     };
   });
   return {
@@ -254,6 +258,11 @@ export function applyMove(s: PRState, seat: Seat, a: PRAction): PRState | null {
     };
   }
 
+  if (car.stats) {
+    const moved = cars[seat]!;
+    cars[seat] = { ...moved, stats: addTurn(car.stats, moved.pos, moved.vel) };
+  }
+
   const next = advanceTurn(cars, seat, s.round, s.roundFirst, finishingRound);
   return {
     ...s,
@@ -291,7 +300,10 @@ function parseCar(x: unknown, track: Track, laps: number): CarState | null {
   if (x.finished && (x.out || x.lapsDone !== laps)) return null;
   if (!x.finished && x.lapsDone >= laps) return null;
   if (typeof x.finishDist !== 'number' || !Number.isFinite(x.finishDist) || Math.abs(x.finishDist) > 100) return null;
+  const stats = x.stats === undefined ? undefined : parseStats(x.stats, cols, rows);
+  if (stats === null) return null;
   return {
+    ...(stats ? { stats } : {}),
     pos: { x: x.pos.x, y: x.pos.y },
     vel: { x: x.vel.x, y: x.vel.y },
     trail,
@@ -354,16 +366,28 @@ export function parseView(x: unknown): PRView | null {
   };
 }
 
-function summary(v: PRView): ViewSummary {
+export const ordinal = (n: number): string => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
+
+/** Seats in race order: finishers by distance past the line, then by distance still to drive, then retired cars. */
+export function standings(v: Pick<PRView, 'track' | 'trackSeed' | 'cars' | 'laps'>): Seat[] {
   const track = trackFor(v);
-  const totalDist = Math.max(1, v.laps * (track.lapLength ?? 40));
-  const scores = v.cars.map((c) => {
-    if (c.out) return 'OUT';
-    if (c.finished) return '🏁';
-    if (c.skipTurns > 0) return `⏸${c.skipTurns}`;
+  const rank = v.cars.map((c) => {
+    if (c.finished) return -1000 - c.finishDist;
     const rem = trackDistanceToFinish(track, c.pos, c.cp, c.lapsDone, v.laps);
-    const pct = Math.max(0, Math.min(99, Math.round((1 - rem / totalDist) * 100)));
-    return `${pct}%`;
+    return c.out ? 1e6 + rem : rem;
+  });
+  return v.cars.map((_, i) => i).sort((a, b) => rank[a]! - rank[b]! || a - b);
+}
+
+function summary(v: PRView): ViewSummary {
+  const order = standings(v);
+  // Timing tower: position, then lap (or why the car is stopped).
+  const scores = v.cars.map((c, i) => {
+    if (c.out) return 'OUT';
+    const place = ordinal(order.indexOf(i) + 1);
+    if (c.finished) return `${place} 🏁`;
+    if (c.skipTurns > 0) return `${place} PIT ${c.skipTurns}`;
+    return `${place} L${Math.min(v.laps, c.lapsDone + 1)}/${v.laps}`;
   });
 
   if (v.winners !== null) {
