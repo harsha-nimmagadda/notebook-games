@@ -421,6 +421,9 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     drawTarget(g, b);
     crosshair(g, b, a.at, taken ? INK.bad : INK.sonar);
     g.restore();
+    // restore() does not bring the old path back: trace the rim again.
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
     g.strokeStyle = taken ? INK.bad : INK.sonar;
     g.lineWidth = 3;
     g.stroke();
@@ -845,7 +848,8 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
         aim = null;
         hover = null;
       }
-      const becameMine = act && v.phase === 'battle' && (!canAct || viewer !== who);
+      // Placement also counts as acting, so the first battle turn needs its own check.
+      const becameMine = act && v.phase === 'battle' && (!canAct || viewer !== who || prev?.phase !== 'battle');
       if (newMatch) {
         seen.clear();
         known.clear();

@@ -40,6 +40,11 @@ export interface ViewSummary {
   status?: string;
   /** True when acting is only housekeeping (e.g. "Next round"), so the shell skips its "Your turn!" alert. */
   quiet?: boolean;
+  /**
+   * Hidden-info pass & play: when the turn passes to another person on this device, keep showing the current
+   * player's own view (input off) for this long before the "pass the notebook" screen, so they see their result.
+   */
+  lingerMs?: number;
   /** Non-null once the match is over. */
   outcome: Outcome | null;
 }

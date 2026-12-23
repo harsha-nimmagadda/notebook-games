@@ -57,6 +57,8 @@ export class MatchScreen {
   private wasOver = false;
   private prevTurnOwner: Seat | null = null;
   private prevCanAct = false;
+  private lingerTimer: ReturnType<typeof setTimeout> | null = null;
+  private lingerDone = false;
   private bannerTimer: ReturnType<typeof setTimeout> | null = null;
   private baseTitle = document.title;
   private titleAlert = false;
@@ -157,6 +159,8 @@ export class MatchScreen {
     else if (localToAct.length > 0) persp = this.perspective !== null && localToAct.includes(this.perspective) ? this.perspective : localToAct[0]!;
     else if (localSeats.length === 1) persp = localSeats[0]!;
     else persp = game.hiddenInfo ? this.perspective : null;
+
+    if (this.lingering(persp, over)) return;
     this.perspective = persp;
 
     const canAct = !over && persp !== null && sum.toAct.includes(persp);
@@ -199,6 +203,43 @@ export class MatchScreen {
       this.revealedFor = null;
     }
     this.wasOver = over;
+  }
+
+  /**
+   * Hidden-info pass & play hand-over: keeps the player who just moved on their own view for a moment (input off)
+   * so they see what happened, then lets the curtain come up. Returns true while it is holding.
+   */
+  private lingering(next: Seat | null, over: boolean): boolean {
+    const cur = this.perspective;
+    const handover = this.hiddenPassAndPlay && !over && cur !== null && next !== null && next !== cur && this.revealedFor === cur;
+    if (!handover) {
+      this.endLinger();
+      return false;
+    }
+    if (this.lingerDone) return false;
+    const view = this.opts.source.view(cur);
+    const sum = this.opts.game.engine.summary(view);
+    if (!sum.lingerMs) return false;
+    if (!this.lingerTimer) {
+      this.lingerTimer = setTimeout(() => {
+        this.lingerTimer = null;
+        this.lingerDone = true;
+        this.refresh();
+        this.lingerDone = false;
+      }, sum.lingerMs);
+    }
+    this.ui.update(view, cur, false);
+    this.renderStrip(sum, cur);
+    this.prevTurnOwner = null;
+    this.prevCanAct = false;
+    this.statusEl.classList.remove('my-turn');
+    this.stageWrap.querySelector('.turn-banner')?.remove();
+    return true;
+  }
+
+  private endLinger(): void {
+    if (this.lingerTimer) clearTimeout(this.lingerTimer);
+    this.lingerTimer = null;
   }
 
   /** "Your turn!" banner, sound, vibration and a tab-title alert when the page is in the background. */
@@ -359,6 +400,7 @@ export class MatchScreen {
     this.opts.source.onChange = null;
     window.removeEventListener('keydown', this.keyHandler);
     document.removeEventListener('visibilitychange', this.onVisibility);
+    this.endLinger();
     if (this.bannerTimer) clearTimeout(this.bannerTimer);
     this.clearTitleAlert();
     if (this.opts.chat) this.opts.chat.onUnread = null;

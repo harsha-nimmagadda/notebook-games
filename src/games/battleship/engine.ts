@@ -775,6 +775,8 @@ export function summary(v: BSView): ViewSummary {
     scores,
     status: v.shotsRemaining > 1 ? `Salvo: ${v.shotsRemaining} shots remaining` : undefined,
     outcome: null,
+    // Pass & play: let the shooter watch their own shot land before the device changes hands.
+    ...(v.lastFeedback && v.myFleet?.seat === v.lastFeedback.shooter ? { lingerMs: 1900 } : {}),
   };
 }
 
