@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import game from '../src/games/paper-racing';
+import { frameTurn, PICK_ZOOM } from '../src/games/paper-racing/camera';
+import { Gesture } from '../src/games/paper-racing/gesture';
 import { applyMove, candidatesFor, DEFAULT_SETTINGS, init, MAX_TRAIL, parseSettings, type PRSettings, type PRState } from '../src/games/paper-racing/engine';
 import { advanceGates, getTrack, isDrivableTrack, isPointOnTrack, isSegmentOnTrack, TRACK_IDS } from '../src/games/paper-racing/tracks';
 import { makeRng } from '../src/games/rng';
@@ -330,5 +332,56 @@ describe('paper racing regressions', () => {
     expect(game.engine.parseView(withCar(0, { trail: new Array(MAX_TRAIL + 1).fill(v.cars[0].pos) }))).toBeNull();
     expect(game.engine.parseView({ ...v, winners: [0, 0] })).toBeNull();
     expect(game.engine.parseView({ ...v, winners: [0] })).toBeNull(); // winner not finished
+  });
+});
+
+describe('paper racing move picker', () => {
+  it('frames all nine points at tappable spacing on a small phone, including at speed', () => {
+    for (const [w, h] of [[360, 440], [620, 260]] as const) {
+      for (const vel of [{ x: 0, y: 0 }, { x: 3, y: -2 }, { x: 9, y: 0 }, { x: -7, y: 8 }]) {
+        const cam = frameTurn({ x: 20, y: 10 }, vel, w, h);
+        expect(cam.zoom).toBeGreaterThanOrEqual(PICK_ZOOM);
+        for (const dx of [-1, 1]) {
+          for (const dy of [-1, 1]) {
+            const sx = w / 2 + (20 + vel.x + dx - cam.x) * cam.zoom;
+            const sy = h / 2 + (10 + vel.y + dy - cam.y) * cam.zoom;
+            expect(sx).toBeGreaterThan(20);
+            expect(sx).toBeLessThan(w - 20);
+            expect(sy).toBeGreaterThan(20);
+            expect(sy).toBeLessThan(h - 20);
+          }
+        }
+      }
+    }
+  });
+
+  it('plays only on press and release of the same point', () => {
+    const g = new Gesture();
+    g.down(1, { x: 10, y: 10 }, 4);
+    expect(g.preview).toBe(4);
+    expect(g.up(1, 4).pick).toBe(4);
+
+    g.down(1, { x: 10, y: 10 }, 4);
+    g.move(1, { x: 80, y: 10 }, -1);
+    expect(g.preview).toBe(-1);
+    expect(g.up(1, -1).pick).toBe(-1);
+
+    g.down(1, { x: 10, y: 10 }, 4);
+    g.disarm();
+    expect(g.up(1, 4).pick).toBe(-1);
+  });
+
+  it('never plays at the end of a pan or pinch', () => {
+    const g = new Gesture();
+    g.down(1, { x: 0, y: 0 }, -1);
+    expect(g.move(1, { x: 60, y: 0 }, 4).type).toBe('pan');
+    expect(g.up(1, 4)).toEqual({ pick: -1, tap: false });
+
+    g.down(1, { x: 0, y: 0 }, 4);
+    g.down(2, { x: 50, y: 0 }, 5);
+    expect(g.move(2, { x: 100, y: 0 }, 5)).toMatchObject({ type: 'pinch', scale: 2 });
+    expect(g.up(2, 5).pick).toBe(-1);
+    expect(g.up(1, 4).pick).toBe(-1);
+    expect(g.mode).toBe('idle');
   });
 });

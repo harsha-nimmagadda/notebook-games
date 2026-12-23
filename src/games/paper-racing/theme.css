@@ -1,0 +1,95 @@
+/* Paper Racing: "Grid Prix" race broadcast over graph paper. Everything scoped to this game. */
+html[data-game="paper-racing"] {
+  --pr-hud: 'Racing Sans One', 'Arial Black', sans-serif;
+  --pr-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+html[data-game="paper-racing"] .pr-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+html[data-game="paper-racing"] .pr-dock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: #141417;
+  color: #fff;
+  border-top: 3px solid #e63946;
+}
+
+html[data-game="paper-racing"] .pr-readout {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-family: var(--pr-mono);
+  font-size: .72rem;
+  color: #c9c9d1;
+}
+
+html[data-game="paper-racing"] .pr-readout[hidden] { display: none; }
+
+html[data-game="paper-racing"] .pr-readout b {
+  font-size: 1.05rem;
+  color: #ffd60a;
+  border-left: 5px solid var(--ink, #ffd60a);
+  padding-left: 6px;
+}
+
+html[data-game="paper-racing"] .pr-crash {
+  min-height: 40px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 2px solid #fff;
+  background: #c1121f;
+  color: #fff;
+  font-family: var(--pr-hud);
+}
+
+html[data-game="paper-racing"] .pr-controls {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+html[data-game="paper-racing"] .pr-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  border: 1px solid #55555f;
+  background: #26262c;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+
+html[data-game="paper-racing"] .pr-btn:active { background: #ffd60a; color: #111; }
+
+@media (orientation: landscape) and (max-height: 520px) {
+  html[data-game="paper-racing"] .pr-wrap { flex-direction: row; }
+
+  html[data-game="paper-racing"] .pr-dock {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    width: 108px;
+    padding: 6px;
+    border-top: 0;
+    border-left: 3px solid #e63946;
+  }
+
+  html[data-game="paper-racing"] .pr-crash { width: 100%; }
+
+  html[data-game="paper-racing"] .pr-controls {
+    display: grid;
+    grid-template-columns: 40px 40px;
+    margin: auto 0 0;
+  }
+}
