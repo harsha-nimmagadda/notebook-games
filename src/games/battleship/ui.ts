@@ -1,22 +1,11 @@
 /**
- * Battleship: pen-on-graph-paper canvas UI.
+ * Battleship: Fleet Command console (blueprint chart for your fleet, dark sea for the target).
  * Supports drag-to-place, tap to rotate, random fleet, and ready in placement phase.
  * Supports side-by-side or mobile toggle between my fleet and target boards.
  */
 import { PaperCanvas } from '../../paper/canvas';
-import {
-  HAND_FONT,
-  PENCIL,
-  PENCIL_LIGHT,
-  RULE,
-  penColor,
-  penCross,
-  penDot,
-  penHatch,
-  penLine,
-  penSoft,
-  penText,
-} from '../../paper/pen';
+import { HAND_FONT, PENCIL, PENCIL_LIGHT, penColor, penSoft } from '../../paper/pen';
+import { INK, STENCIL, boardAt, drawHit, drawMiss, drawShip, paintBlueprint, paintLabels, paintSea, type Board, type ShipStyle } from './art';
 import { button } from '../../ui/widgets';
 import type { GameUI, Seat, UICtx } from '../types';
 import {
@@ -24,6 +13,7 @@ import {
   generateRandomFleet,
   getFleetSpec,
   getShipCells,
+  isShipSunk,
   validateFleet,
   type BSAction,
   type BSSettings,
@@ -194,119 +184,39 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   };
 
   // Drawing routines
-  const drawGrid = (g: CanvasRenderingContext2D, b: BoardLayout, title: string, color: string) => {
-    const { left, top, size, cell, gridSize, labelOffset } = b;
+  const toBoard = (b: BoardLayout): Board => boardAt(b.left, b.top, b.size, b.gridSize);
 
-    // Title above board
-    penText(g, title, left + size / 2, top - labelOffset + 8, {
-      size: 18,
-      color,
-      align: 'center',
-      baseline: 'bottom',
-    });
-
-    // Column labels (A..J)
-    for (let c = 0; c < gridSize; c++) {
-      const letter = String.fromCharCode(65 + c);
-      penText(g, letter, left + c * cell + cell / 2, top - 10, {
-        size: Math.max(12, cell * 0.45),
-        color: PENCIL,
-        align: 'center',
-        baseline: 'middle',
-      });
-    }
-
-    // Row labels (1..10)
-    for (let r = 0; r < gridSize; r++) {
-      const num = String(r + 1);
-      penText(g, num, left - 12, top + r * cell + cell / 2, {
-        size: Math.max(12, cell * 0.45),
-        color: PENCIL,
-        align: 'center',
-        baseline: 'middle',
-      });
-    }
-
-    // Graph paper background fill
+  const title = (g: CanvasRenderingContext2D, b: BoardLayout, text: string) => {
     g.save();
-    g.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    g.fillRect(left, top, size, size);
+    g.font = `16px ${STENCIL}`;
+    g.fillStyle = INK.line;
+    g.textAlign = 'center';
+    g.fillText(text, b.left + b.size / 2, b.top - 18, b.size);
     g.restore();
+  };
 
-    // Grid lines (ruled style)
-    for (let i = 0; i <= gridSize; i++) {
-      const p = i * cell;
-      // Horizontal
-      penLine(g, left, top + p, left + size, top + p, {
-        color: RULE,
-        width: i === 0 || i === gridSize ? 2.2 : 1.2,
-        wobble: 0.5,
-      });
-      // Vertical
-      penLine(g, left + p, top, left + p, top + size, {
-        color: RULE,
-        width: i === 0 || i === gridSize ? 2.2 : 1.2,
-        wobble: 0.5,
-      });
+  const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    if (!view) return;
+    const { myBoard, oppBoard } = getLayouts(w, h, view);
+    if (myBoard) {
+      paintBlueprint(g, toBoard(myBoard));
+      paintLabels(g, toBoard(myBoard));
+    }
+    if (oppBoard) {
+      paintSea(g, toBoard(oppBoard));
+      paintLabels(g, toBoard(oppBoard));
     }
   };
 
-  const drawShipCapsule = (
-    g: CanvasRenderingContext2D,
-    b: BoardLayout,
-    ship: PlacedShip,
-    color: string,
-    softColor: string,
-    sunk: boolean,
-    selected: boolean,
-  ) => {
-    const pad = Math.max(2, b.cell * 0.12);
-    const x = b.left + ship.col * b.cell + pad;
-    const y = b.top + ship.row * b.cell + pad;
-    const w = (ship.horizontal ? ship.size * b.cell : b.cell) - pad * 2;
-    const h = (ship.horizontal ? b.cell : ship.size * b.cell) - pad * 2;
-    const rad = Math.min(w, h) / 2;
-
-    g.save();
-    g.beginPath();
-    g.roundRect(x, y, w, h, rad);
-
-    // Fill soft background
-    g.fillStyle = selected ? 'rgba(255, 235, 59, 0.4)' : softColor;
-    g.fill();
-
-    // Capsule outline
-    g.strokeStyle = selected ? '#eab308' : color;
-    g.lineWidth = selected ? 3.5 : 2.4;
-    g.lineCap = 'round';
-    g.lineJoin = 'round';
-    g.stroke();
-    g.restore();
-
-    // Scribble over if sunk
-    if (sunk) {
-      penHatch(g, x, y, w, h, {
-        color,
-        density: Math.max(4, b.cell / 6),
-        width: 1.8,
-        alpha: 0.65,
-      });
-    }
-  };
+  const shipOn = (g: CanvasRenderingContext2D, b: BoardLayout, ship: PlacedShip, style: ShipStyle, sunk = false) =>
+    drawShip(g, ship, b.left + ship.col * b.cell, b.top + ship.row * b.cell, b.cell, style, sunk ? 1 : 0);
 
   const drawShots = (g: CanvasRenderingContext2D, b: BoardLayout, shots: readonly ShotRecord[]) => {
     for (const sh of shots) {
-      const cx = b.left + sh.col * b.cell + b.cell / 2;
-      const cy = b.top + sh.row * b.cell + b.cell / 2;
-      const ink = penColor(sh.shooter);
-
-      if (sh.hit) {
-        // Red / shooter ink cross
-        penCross(g, cx, cy, b.cell * 0.35, { color: ink, width: 2.8 });
-      } else {
-        // Dot for miss
-        penDot(g, cx, cy, Math.max(2.5, b.cell * 0.12), PENCIL);
-      }
+      const cx = b.left + (sh.col + 0.5) * b.cell;
+      const cy = b.top + (sh.row + 0.5) * b.cell;
+      if (sh.hit) drawHit(g, cx, cy, b.cell);
+      else drawMiss(g, cx, cy, b.cell);
     }
   };
 
@@ -314,115 +224,52 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   const draw = (g: CanvasRenderingContext2D, w: number, h: number) => {
     const v = view;
     if (!v) return;
-
     const { myBoard, oppBoard } = getLayouts(w, h, v);
 
-    // 1. Placement phase
     if (v.phase === 'placement' && myBoard) {
-      const seat = viewer ?? 0;
-      drawGrid(g, myBoard, 'Place Your Fleet', penColor(seat));
-
-      // Draw draft fleet or actual fleet
+      title(g, myBoard, 'DEPLOY YOUR FLEET');
       const fleetToDraw = draftFleet ?? v.myFleet?.ships ?? [];
-      for (const ship of fleetToDraw) {
-        const isSel = selectedShipId === ship.id;
-        drawShipCapsule(g, myBoard, ship, penColor(seat), penSoft(seat), false, isSel);
-      }
-
-      // Draw hover ghost if dragging or selected
+      for (const ship of fleetToDraw) shipOn(g, myBoard, ship, selectedShipId === ship.id ? 'ghost' : 'blueprint');
       if (hoverCell && selectedShipId !== null && isDragging) {
-        const activeShip = fleetToDraw.find((s) => s.id === selectedShipId);
-        if (activeShip) {
-          const targetR = hoverCell.r - dragOffsetR;
-          const targetC = hoverCell.c - dragOffsetC;
-          const ghostShip: PlacedShip = {
-            ...activeShip,
-            row: targetR,
-            col: targetC,
-          };
-          const valid = canPlaceShip(ghostShip, fleetToDraw, v.gridSize, v.allowTouch);
-          drawShipCapsule(
-            g,
-            myBoard,
-            ghostShip,
-            valid ? penColor(seat) : '#ef4444',
-            valid ? 'rgba(34, 197, 94, 0.25)' : 'rgba(239, 68, 68, 0.25)',
-            false,
-            true,
-          );
+        const active = fleetToDraw.find((s) => s.id === selectedShipId);
+        if (active) {
+          const ghost = { ...active, row: hoverCell.r - dragOffsetR, col: hoverCell.c - dragOffsetC };
+          shipOn(g, myBoard, ghost, canPlaceShip(ghost, fleetToDraw, v.gridSize, v.allowTouch) ? 'ghost' : 'bad');
         }
       }
       return;
     }
 
-    // 2. Battle / Over phase
-    const mySeat = viewer ?? (v.phase === 'over' ? 0 : 0);
-    const myFleet = v.myFleet ?? (v.allFleets ? v.allFleets[mySeat] : null);
-
-    // Draw My Board
+    const myFleet = v.myFleet ?? v.allFleets?.[viewer ?? 0] ?? null;
     if (myBoard && myFleet) {
-      const myName = ctx.players[myFleet.seat]?.name ?? `Player ${myFleet.seat + 1}`;
-      const title = `${myName}'s Fleet (${myFleet.eliminated ? 'Defeated' : 'Afloat'})`;
-      drawGrid(g, myBoard, title, penColor(myFleet.seat));
-
-      // Draw all my ships
+      title(g, myBoard, 'YOUR FLEET');
       for (const ship of myFleet.ships) {
-        const cells = getShipCells(ship);
-        const isSunk = cells.every((c) => myFleet.shotsReceived.some((sh) => sh.hit && sh.row === c.row && sh.col === c.col));
-        drawShipCapsule(g, myBoard, ship, penColor(myFleet.seat), penSoft(myFleet.seat), isSunk, false);
+        const sunk = isShipSunk(ship, myFleet.shotsReceived);
+        shipOn(g, myBoard, ship, sunk ? 'wreck' : 'blueprint', sunk);
       }
-
-      // Draw shots received by me
       drawShots(g, myBoard, myFleet.shotsReceived);
     }
 
-    // Draw Opponent Board
     if (oppBoard) {
       const opp = v.opponents.find((o) => o.seat === activeOpponentSeat) ?? v.opponents[0];
-      if (opp) {
-        const oppName = ctx.players[opp.seat]?.name ?? `Player ${opp.seat + 1}`;
-        const title = `Target: ${oppName} (${opp.eliminated ? 'Defeated' : `${opp.shipsAfloat} ships afloat`})`;
-        drawGrid(g, oppBoard, title, penColor(opp.seat));
-
-        // Draw sunk ships of opponent
-        for (const ship of opp.sunkShips) {
-          drawShipCapsule(g, oppBoard, ship, penColor(opp.seat), penSoft(opp.seat), true, false);
-        }
-
-        // In omniscient / over view: draw remaining ships too
-        if (v.phase === 'over' && v.allFleets) {
-          const fullOppFleet = v.allFleets[opp.seat];
-          if (fullOppFleet) {
-            for (const ship of fullOppFleet.ships) {
-              const alreadyDrawn = opp.sunkShips.some((s) => s.id === ship.id);
-              if (!alreadyDrawn) {
-                drawShipCapsule(g, oppBoard, ship, penColor(opp.seat), penSoft(opp.seat), false, false);
-              }
-            }
-          }
-        }
-
-        // Draw shots on this opponent
-        drawShots(g, oppBoard, opp.shotsReceived);
-
-        // Hover reticle if canAct and alive opponent
-        if (canAct && !opp.eliminated && hoverCell && v.turn === viewer) {
-          const alreadyShot = opp.shotsReceived.some((sh) => sh.row === hoverCell!.r && sh.col === hoverCell!.c);
-          if (!alreadyShot) {
-            const cx = oppBoard.left + hoverCell.c * oppBoard.cell + oppBoard.cell / 2;
-            const cy = oppBoard.top + hoverCell.r * oppBoard.cell + oppBoard.cell / 2;
-            penCross(g, cx, cy, oppBoard.cell * 0.35, {
-              color: penColor(viewer ?? 0),
-              width: 1.8,
-              alpha: 0.5,
-            });
-          }
-        }
+      if (!opp) return;
+      title(g, oppBoard, `ENEMY WATERS: ${ctx.players[opp.seat]?.name ?? 'Opponent'}`);
+      for (const ship of v.allFleets?.[opp.seat]?.ships ?? []) {
+        if (!opp.sunkShips.some((s) => s.id === ship.id)) shipOn(g, oppBoard, ship, 'ghost');
+      }
+      for (const ship of opp.sunkShips) shipOn(g, oppBoard, ship, 'wreck', true);
+      drawShots(g, oppBoard, opp.shotsReceived);
+      if (canAct && !opp.eliminated && hoverCell && v.turn === viewer) {
+        g.save();
+        g.strokeStyle = INK.sonar;
+        g.lineWidth = 2;
+        g.strokeRect(oppBoard.left + hoverCell.c * oppBoard.cell, oppBoard.top + hoverCell.r * oppBoard.cell, oppBoard.cell, oppBoard.cell);
+        g.restore();
       }
     }
   };
 
-  const pc = new PaperCanvas(canvasBox, draw);
+  const pc = new PaperCanvas(canvasBox, draw, drawStatic);
 
   // Rebuild HTML controls bar (buttons, tabs, feedback)
   const syncBarControls = () => {
@@ -471,7 +318,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
             if (canPlaceShip(newShip, draftFleet, v.gridSize, v.allowTouch)) {
               draftFleet[idx] = newShip;
               placementValid = validateFleet(draftFleet, v.gridSize, v.allowTouch);
-              pc.redraw();
+              pc.invalidateStatic();
             }
           }
         }
@@ -484,7 +331,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
         selectedShipId = null;
         placementValid = validateFleet(draftFleet, v.gridSize, v.allowTouch);
         syncBarControls();
-        pc.redraw();
+        pc.invalidateStatic();
       });
 
       const readyBtn = button('Ready', () => {
@@ -514,12 +361,12 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       const myFleetBtn = button('My Fleet', () => {
         mobileTab = 'mine';
         syncBarControls();
-        pc.redraw();
+        pc.invalidateStatic();
       });
       const targetBtn = button('Attack Target', () => {
         mobileTab = 'target';
         syncBarControls();
-        pc.redraw();
+        pc.invalidateStatic();
       });
 
       if (mobileTab === 'mine') {
@@ -550,7 +397,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
           activeOpponentSeat = opp.seat;
           if (!isWide) mobileTab = 'target';
           syncBarControls();
-          pc.redraw();
+          pc.invalidateStatic();
         });
         b.style.fontSize = '14px';
         b.style.padding = '2px 8px';
@@ -603,7 +450,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
           /* synthetic events have no active pointer */
         }
         syncBarControls();
-        pc.redraw();
+        pc.invalidateStatic();
       } else if (selectedShipId !== null) {
         // Clicked on empty cell with selected ship: move ship anchor there!
         const idx = draftFleet.findIndex((s) => s.id === selectedShipId);
@@ -614,7 +461,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
             draftFleet[idx] = candidate;
             placementValid = validateFleet(draftFleet, view.gridSize, view.allowTouch);
             syncBarControls();
-            pc.redraw();
+            pc.invalidateStatic();
           }
         }
       }
@@ -650,7 +497,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       const cell = pixelToCell(myBoard, p.x, p.y);
       if (cell?.r !== hoverCell?.r || cell?.c !== hoverCell?.c) {
         hoverCell = cell;
-        pc.redraw();
+        pc.invalidateStatic();
       }
       return;
     }
@@ -659,7 +506,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       const cell = pixelToCell(oppBoard, p.x, p.y);
       if (cell?.r !== hoverCell?.r || cell?.c !== hoverCell?.c) {
         hoverCell = cell;
-        pc.redraw();
+        pc.invalidateStatic();
       }
     }
   };
@@ -681,7 +528,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
 
   const onPointerCancel = () => {
     endDrag();
-    pc.redraw();
+    pc.invalidateStatic();
   };
 
   const onPointerUp = (e: PointerEvent) => {
@@ -717,7 +564,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
         }
       }
       endDrag();
-      pc.redraw();
+      pc.invalidateStatic();
     } else if (isDragging) {
       endDrag();
     }
@@ -736,7 +583,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
             draftFleet[idx] = candidate;
             placementValid = validateFleet(draftFleet, view!.gridSize, view!.allowTouch);
             syncBarControls();
-            pc.redraw();
+            pc.invalidateStatic();
           }
         }
       }
@@ -809,7 +656,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       }
 
       syncBarControls();
-      pc.redraw();
+      pc.invalidateStatic();
     },
 
     destroy() {

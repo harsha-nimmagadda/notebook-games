@@ -1,3 +1,6 @@
+import '@fontsource/saira-stencil-one/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';
 import { segmented, toggle } from '../../ui/widgets';
