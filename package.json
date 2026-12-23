@@ -17,6 +17,8 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@fontsource/baloo-2": "^5.3.1",
+    "@fontsource/bangers": "^5.3.1",
     "@fontsource/caveat": "^5.3.1",
     "@fontsource/fredericka-the-great": "^5.3.1",
     "@fontsource/gochi-hand": "^5.3.1",
