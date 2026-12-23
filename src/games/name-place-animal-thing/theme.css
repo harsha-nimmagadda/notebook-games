@@ -244,3 +244,20 @@ html[data-game="name-place-animal-thing"] .npat-stop:active:not([aria-disabled="
   html.npat-typing[data-game="name-place-animal-thing"] .npat-footer { padding-top: 2px; }
   html.npat-typing[data-game="name-place-animal-thing"] .npat-stop { min-height: 44px; }
 }
+
+/* ---- letter reveal and STOP ---- */
+html[data-game="name-place-animal-thing"] .npat-letter-stamp.rolling { opacity: .7; transform: none; }
+html[data-game="name-place-animal-thing"] .npat-letter-stamp.stamped { animation: npat-stamp .2s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes npat-stamp { from { transform: rotate(-16deg) scale(1.9); opacity: .2; } }
+html[data-game="name-place-animal-thing"] .npat-head-mid .npat-timer-pill.stopped { display: inline-block; padding: 1px 8px; border-radius: 4px; background: var(--red); color: #fff; font-family: var(--marker); font-size: 1.05rem; }
+html[data-game="name-place-animal-thing"] .npat-stopped-by { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--red); font-family: var(--marker); border: 2px solid var(--red); border-radius: 4px; padding: 0 8px; transform: rotate(-4deg); }
+html[data-game="name-place-animal-thing"] .npat-container.npat-slam { animation: npat-slam .36s ease-out; }
+@keyframes npat-slam {
+  20% { transform: translate(-6px, 3px) rotate(-.6deg); }
+  45% { transform: translate(5px, -2px) rotate(.5deg); }
+  70% { transform: translate(-3px, 1px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-game="name-place-animal-thing"] .npat-container.npat-slam,
+  html[data-game="name-place-animal-thing"] .npat-letter-stamp.stamped { animation: none; }
+}

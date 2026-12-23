@@ -4,6 +4,7 @@ import { CATEGORY_LABELS, type CategoryId } from './dictionary';
 import { MAX_ANSWER_LEN, type NPATAction, type NPATSettings, type NPATView } from './engine';
 import { penColor } from './inks';
 import { renderReview } from './review';
+import { sounds } from './sounds';
 
 const CLIP = `<svg viewBox="0 0 160 46" width="160" height="46" aria-hidden="true">
   <rect x="62" y="2" width="36" height="24" rx="12" fill="none" stroke="#6f7680" stroke-width="5"/>
@@ -13,6 +14,8 @@ const CLIP = `<svg viewBox="0 0 160 46" width="160" height="46" aria-hidden="tru
 </svg>`;
 
 const TYPING = 'npat-typing';
+const ROLL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView> {
   let view: NPATView | null = null;
@@ -39,6 +42,10 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
   let challengeSeenAt = 0;
   let lastChallengeSeq = -1;
   let clock: ReturnType<typeof setInterval> | null = null;
+
+  let lastTickAt = -1;
+  let revealedRound = -1;
+  let rollTimer: ReturnType<typeof setTimeout> | null = null;
 
   let pillEl: HTMLElement | null = null;
   let fillEl: HTMLElement | null = null;
@@ -139,6 +146,10 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     const txt = info.text(remain);
     if (pillEl.textContent !== txt) pillEl.textContent = txt;
     pillEl.classList.toggle('urgent', info.urgent(remain));
+    const stopping = view.phase === 'writing' && view.stopper !== null;
+    pillEl.classList.toggle('stopped', stopping);
+    if (stopping && remain > 0 && remain < 5 && remain !== lastTickAt) sounds.tick();
+    lastTickAt = stopping ? remain : -1;
     if (fillEl) {
       fillEl.parentElement!.style.visibility = info.totalMs > 0 ? '' : 'hidden';
       if (info.totalMs > 0) {
@@ -147,6 +158,41 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
         fillEl.classList.toggle('danger', info.urgent(remain) || left < 0.2);
       }
     }
+  };
+
+  /** The round letter rolls like a slot machine, then stamps down. Only the tile changes: typing is never blocked. */
+  const reveal = () => {
+    if (rollTimer) clearTimeout(rollTimer);
+    sounds.roll();
+    let step = 0;
+    const spin = () => {
+      const tile = container.querySelector<HTMLElement>('.npat-letter-stamp');
+      if (!tile || !view) return;
+      if (step < 9) {
+        tile.textContent = ROLL_LETTERS[Math.floor(Math.random() * ROLL_LETTERS.length)]!;
+        tile.classList.add('rolling');
+        rollTimer = setTimeout(spin, 45 + step++ * 6);
+        return;
+      }
+      tile.textContent = view.letter;
+      tile.classList.remove('rolling');
+      tile.classList.add('stamped');
+      sounds.stamp();
+    };
+    spin();
+  };
+
+  /** Someone hit STOP: shake the sheet, ring the bell. A transform only, so the focused input stays put. */
+  const slam = () => {
+    sounds.bell();
+    try {
+      navigator.vibrate?.(20);
+    } catch {
+      /* not supported */
+    }
+    container.classList.remove('npat-slam');
+    void container.offsetWidth;
+    container.classList.add('npat-slam');
   };
 
   const header = (v: NPATView): HTMLElement[] => {
@@ -158,6 +204,9 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
         { class: 'npat-header-bar' },
         h('div', { class: 'npat-letter-stamp', text: v.letter, attrs: { role: 'img', 'aria-label': `Letter ${v.letter}` } }),
         h('div', { class: 'npat-head-mid' }, h('div', { class: 'npat-round', text: `Round ${v.round + 1} of ${v.totalRounds}` }), pillEl),
+        v.phase !== 'writing' && v.stopper !== null
+          ? h('div', { class: 'npat-stopped-by', text: `STOP: ${playerName(v.stopper)}` })
+          : null,
       ),
       h('div', { class: 'npat-progress-bar-bg' }, fillEl),
     ];
@@ -287,6 +336,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
 
   const render = () => {
     if (destroyed || !view) return;
+    const freshRound = view.phase === 'writing' && view.roundSeq !== revealedRound;
     const v = view;
     const me = mySeat();
     const key = v.phase === 'writing' ? ['w', v.roundSeq, me, v.submitted[me] ? 1 : 0, v.categories.join()].join('|') : null;
@@ -302,6 +352,10 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     if (!inputs().includes(document.activeElement as HTMLInputElement)) setTyping(false);
     if (v.phase === 'writing') patchWriting(v);
     else updateTimers();
+    if (freshRound) {
+      revealedRound = v.roundSeq;
+      if (!reducedMotion()) reveal();
+    }
   };
 
   const update = (newView: NPATView, newViewer: Seat | null, newCanAct: boolean): void => {
@@ -334,9 +388,11 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
       lastDraftSent = JSON.stringify(localDraft);
     }
 
+    let stopped = false;
     if (newView.stopSeq !== lastStopSeq) {
       lastStopSeq = newView.stopSeq;
       stopSeenAt = performance.now();
+      stopped = newView.stopper !== null;
     }
     if (newView.reviewSeq !== lastReviewSeq) {
       lastReviewSeq = newView.reviewSeq;
@@ -348,6 +404,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     }
 
     render();
+    if (stopped) slam();
     clock ??= setInterval(updateTimers, 200);
   };
 
@@ -357,6 +414,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     cancelDraft();
     if (blurTimer) clearTimeout(blurTimer);
     if (clock) clearInterval(clock);
+    if (rollTimer) clearTimeout(rollTimer);
     vv?.removeEventListener('resize', fitViewport);
     vv?.removeEventListener('scroll', fitViewport);
     setTyping(false);
