@@ -236,7 +236,7 @@ html[data-game="battleship"] .bs-root { position: relative; }
 html[data-game="battleship"] .bs-results { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; }
 html[data-game="battleship"] .bs-res-title { flex-basis: 100%; margin: 0; text-align: center; font: 400 16px var(--bs-stencil); color: var(--accent); text-transform: uppercase; }
 html[data-game="battleship"] .bs-res-card {
-  width: 158px;
+  width: 132px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -250,5 +250,11 @@ html[data-game="battleship"] .bs-res-card.won { border-color: var(--accent); }
 html[data-game="battleship"] .bs-res-card h4 { margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 html[data-game="battleship"] .bs-stats { width: 100%; display: flex; justify-content: space-between; gap: 2px; }
 html[data-game="battleship"] .bs-stat { display: flex; flex-direction: column; align-items: center; }
-html[data-game="battleship"] .bs-stat b { font-size: 13px; }
-html[data-game="battleship"] .bs-stat span { font-size: 9px; color: var(--dim); }
+html[data-game="battleship"] .bs-stat b { font-size: 12px; }
+html[data-game="battleship"] .bs-stat span { font-size: 8px; color: var(--dim); }
+
+/* ---- short and narrow screens ---- */
+@media (max-width: 420px) {
+  html[data-game="battleship"] .strip { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  html[data-game="battleship"] .strip .chip { padding: 2px 6px; min-height: 28px; gap: 5px; font-size: .75rem; }
+}

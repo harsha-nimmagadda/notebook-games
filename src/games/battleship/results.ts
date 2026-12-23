@@ -56,7 +56,7 @@ export function renderResults(rc: ResultsCtx<BSView>): HTMLElement {
   const root = h('div', { class: 'bs-results' }, h('h3', { class: 'bs-res-title', text: 'After-action report' }));
   const fleets = v.allFleets;
   if (!fleets) return root;
-  const size = 138;
+  const size = 118;
   for (const r of report(fleets)) {
     const who = rc.players[r.seat]?.name ?? 'Opponent';
     const rate = r.shots ? Math.round((r.hits / r.shots) * 100) : 0;

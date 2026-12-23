@@ -220,7 +220,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     return row >= 0 && row < b.n && col >= 0 && col < b.n ? { row, col } : null;
   };
 
-  const myFleet = (): PlayerFleetState | null => view?.myFleet ?? view?.allFleets?.[lastSeat] ?? null;
+  const myFleet = (): PlayerFleetState | null => view?.myFleet ?? (view?.phase === 'over' ? view.allFleets?.[lastSeat] : null) ?? null;
   const opponent = (): OpponentView | null => {
     const list = view?.opponents.filter((o) => o.seat !== lastSeat) ?? [];
     return list.find((o) => o.seat === shownOpponent()) ?? list[0] ?? null;
@@ -287,7 +287,8 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     const opp = opponent();
     if (!opp) return;
     const sunk = opp.sunkShips.filter((ship) => !getShipCells(ship).some((c) => inFlight(opp.seat, c.row, c.col)));
-    for (const ship of view!.allFleets?.[opp.seat]?.ships ?? []) {
+    const revealed = view!.phase === 'over' ? view!.allFleets?.[opp.seat]?.ships : undefined;
+    for (const ship of revealed ?? []) {
       if (!sunk.some((s) => s.id === ship.id)) shipOn(g, b, ship, 'ghost');
     }
     for (const ship of sunk) shipOn(g, b, ship, 'wreck', breaking(opp.seat, ship));
@@ -653,6 +654,10 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     sync();
   };
 
+  // Rotating the phone changes which controls are needed (the thumbnail may no longer fit).
+  const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => requestAnimationFrame(sync));
+  resized?.observe(root);
+
   // ---- input ----
   const setDraft = (next: PlacedShip) => {
     draftFleet = draftFleet!.map((s) => (s.id === next.id ? next : s));
@@ -889,6 +894,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     },
 
     destroy() {
+      resized?.disconnect();
       clearTimeout(timer);
       clearTimeout(calloutTimer);
       pc.canvas.removeEventListener('pointerdown', onDown);
