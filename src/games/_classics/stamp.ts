@@ -124,11 +124,107 @@ export function puzzleGrid(
   g.restore();
 }
 
+export const STAMP_SHAPES = ['circle', 'square', 'diamond', 'hexagon', 'double-ring', 'scalloped'] as const;
+export type StampShape = (typeof STAMP_SHAPES)[number];
+
+/** Deterministic stamp border shape for each seat (up to 6 distinguishable seats without colour alone). */
+export const stampShape = (seat: number): StampShape => STAMP_SHAPES[((seat % STAMP_SHAPES.length) + STAMP_SHAPES.length) % STAMP_SHAPES.length]!;
+
+/** Draws one of the six rubber-stamp border shapes centred at (cx, cy). */
+export function drawStampBorder(
+  g: CanvasRenderingContext2D,
+  shape: StampShape,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string,
+  lw = Math.max(1.2, r * 0.1),
+  alpha = 0.72,
+): void {
+  g.save();
+  g.strokeStyle = color;
+  g.lineWidth = lw;
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  g.globalAlpha = alpha;
+
+  switch (shape) {
+    case 'circle': {
+      g.beginPath();
+      g.arc(cx, cy, r * 0.96, 0, Math.PI * 2);
+      g.stroke();
+      break;
+    }
+    case 'square': {
+      const s = r * 0.85;
+      const rad = Math.max(1.5, r * 0.15);
+      g.beginPath();
+      g.roundRect(cx - s, cy - s, s * 2, s * 2, rad);
+      g.stroke();
+      break;
+    }
+    case 'diamond': {
+      const s = r * 0.98;
+      g.beginPath();
+      g.moveTo(cx, cy - s);
+      g.lineTo(cx + s, cy);
+      g.lineTo(cx, cy + s);
+      g.lineTo(cx - s, cy);
+      g.closePath();
+      g.stroke();
+      break;
+    }
+    case 'hexagon': {
+      const hr = r * 0.97;
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3 - Math.PI / 6;
+        const px = cx + Math.cos(a) * hr;
+        const py = cy + Math.sin(a) * hr;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.stroke();
+      break;
+    }
+    case 'double-ring': {
+      g.beginPath();
+      g.arc(cx, cy, r * 0.99, 0, Math.PI * 2);
+      g.stroke();
+      g.lineWidth = Math.max(1, lw * 0.72);
+      g.beginPath();
+      g.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+      g.stroke();
+      break;
+    }
+    case 'scalloped': {
+      const lobes = 10;
+      const steps = lobes * 6;
+      g.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const wave = Math.abs(Math.sin((a * lobes) / 2));
+        const rr = r * (0.84 + 0.16 * wave);
+        const px = cx + Math.cos(a) * rr;
+        const py = cy + Math.sin(a) * rr;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      }
+      g.closePath();
+      g.stroke();
+      break;
+    }
+  }
+  g.restore();
+}
+
 export interface StampSpriteOpts {
   letter: string;
   color: string;
   cellPx: number;
   variant: number;
+  shape?: StampShape;
   dpr?: number;
   /** Optional hook to draw a stamp border shape inside the sprite before ink mottling. */
   drawBorder?: (g: CanvasRenderingContext2D, cx: number, cy: number, r: number, color: string) => void;
@@ -154,7 +250,7 @@ export class StampSpriteCache {
       this.sprites.clear();
       this.lastBucket = bucket;
     }
-    const key = `${opts.letter}|${opts.color}|${opts.variant}`;
+    const key = `${opts.letter}|${opts.color}|${opts.shape ?? 'none'}|${opts.variant}`;
     const hit = this.sprites.get(key);
     if (hit) return hit;
 
@@ -164,7 +260,9 @@ export class StampSpriteCache {
   }
 }
 
-function renderStampSprite(opts: Required<Omit<StampSpriteOpts, 'drawBorder'>> & Pick<StampSpriteOpts, 'drawBorder'>): HTMLCanvasElement {
+function renderStampSprite(
+  opts: Omit<StampSpriteOpts, 'cellPx' | 'dpr'> & { cellPx: number; dpr: number },
+): HTMLCanvasElement {
   const side = Math.ceil(opts.cellPx * 1.12);
   const cv = document.createElement('canvas');
   cv.width = Math.max(1, Math.round(side * opts.dpr));
@@ -175,7 +273,8 @@ function renderStampSprite(opts: Required<Omit<StampSpriteOpts, 'drawBorder'>> &
   g.setTransform(opts.dpr, 0, 0, opts.dpr, 0, 0);
   const cx = side / 2;
   const cy = side / 2;
-  const fontSize = Math.max(11, Math.round(opts.cellPx * 0.56));
+  const hasShape = !!opts.shape || !!opts.drawBorder;
+  const fontSize = Math.max(10, Math.round(opts.cellPx * (hasShape ? 0.48 : 0.56)));
   const rnd = rng(opts.variant * 4099 + opts.letter.charCodeAt(0) * 131);
 
   // Subtle ink bleed / double-edge impression
@@ -192,6 +291,9 @@ function renderStampSprite(opts: Required<Omit<StampSpriteOpts, 'drawBorder'>> &
   g.fillText(opts.letter, cx, cy + fontSize * 0.04);
   g.restore();
 
+  if (opts.shape) {
+    drawStampBorder(g, opts.shape, cx, cy, opts.cellPx * 0.42, opts.color, Math.max(1.15, opts.cellPx * 0.042), 0.72);
+  }
   if (opts.drawBorder) {
     opts.drawBorder(g, cx, cy, opts.cellPx * 0.41, opts.color);
   }
@@ -231,6 +333,7 @@ export interface DrawStampOpts {
   cy: number;
   cell: number;
   seed: number;
+  shape?: StampShape;
   scale?: number;
   scaleX?: number;
   scaleY?: number;
@@ -246,6 +349,7 @@ export function drawCachedStamp(g: CanvasRenderingContext2D, cache: StampSpriteC
     color: o.color,
     cellPx: o.cell,
     variant,
+    shape: o.shape,
     drawBorder: o.drawBorder,
   });
   const rnd = rng(o.seed * 733 + 19);

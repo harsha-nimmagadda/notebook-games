@@ -10,6 +10,7 @@ import {
   newsprintPage,
   puzzleGrid,
   sosStripe,
+  stampShape,
 } from '../_classics/stamp';
 import type { GameUI, Seat, UICtx } from '../types';
 import { cellIndex, isOver, type SOSAction, type SOSLetter, type SOSSettings, type SOSView } from './engine';
@@ -230,6 +231,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
           cy: hy + cell / 2,
           cell,
           seed: idx + 42,
+          shape: stampShape(viewer),
           alpha: press?.active ? 0.56 : 0.36,
         });
       }
@@ -315,6 +317,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
           cy,
           cell,
           seed: idx + 42,
+          shape: owner >= 0 ? stampShape(owner) : undefined,
           scaleX: sx,
           scaleY: sy,
           alpha,
