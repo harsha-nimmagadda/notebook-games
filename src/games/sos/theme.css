@@ -63,32 +63,38 @@ html[data-game="sos"] .strip .chip::before {
   mask-repeat: no-repeat;
 }
 
-html[data-game="sos"] .strip .chip:nth-child(6n + 1)::before {
+html[data-game="sos"] .strip .chip:nth-child(6n + 1)::before,
+html[data-game="sos"] .sos-res-list li[data-seat="0"] .sos-res-shape {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='7.5' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='7.5' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
 }
 
-html[data-game="sos"] .strip .chip:nth-child(6n + 2)::before {
+html[data-game="sos"] .strip .chip:nth-child(6n + 2)::before,
+html[data-game="sos"] .sos-res-list li[data-seat="1"] .sos-res-shape {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='3' y='3' width='14' height='14' rx='2' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='3' y='3' width='14' height='14' rx='2' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
 }
 
-html[data-game="sos"] .strip .chip:nth-child(6n + 3)::before {
+html[data-game="sos"] .strip .chip:nth-child(6n + 3)::before,
+html[data-game="sos"] .sos-res-list li[data-seat="2"] .sos-res-shape {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 18,10 10,18 2,10' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 18,10 10,18 2,10' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-html[data-game="sos"] .strip .chip:nth-child(6n + 4)::before {
+html[data-game="sos"] .strip .chip:nth-child(6n + 4)::before,
+html[data-game="sos"] .sos-res-list li[data-seat="3"] .sos-res-shape {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 17,6 17,14 10,18 3,14 3,6' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 17,6 17,14 10,18 3,14 3,6' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
-html[data-game="sos"] .strip .chip:nth-child(6n + 5)::before {
+html[data-game="sos"] .strip .chip:nth-child(6n + 5)::before,
+html[data-game="sos"] .sos-res-list li[data-seat="4"] .sos-res-shape {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='black' stroke-width='2.1'/%3E%3Ccircle cx='10' cy='10' r='4.6' fill='none' stroke='black' stroke-width='1.8'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8' fill='none' stroke='black' stroke-width='2.1'/%3E%3Ccircle cx='10' cy='10' r='4.6' fill='none' stroke='black' stroke-width='1.8'/%3E%3C/svg%3E");
 }
 
-html[data-game="sos"] .strip .chip:nth-child(6n + 6)::before {
+html[data-game="sos"] .strip .chip:nth-child(6n + 6)::before,
+html[data-game="sos"] .sos-res-list li[data-seat="5"] .sos-res-shape {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10,1.8 C11.8,1.8 12.2,3.4 13.7,2.8 C15.2,2.2 15.8,4 16.9,4.8 C18,5.6 17,7.2 17.8,8.5 C18.6,9.8 17.2,10.8 17.6,12.2 C18,13.6 16.3,14.2 15.8,15.6 C15.3,17 13.6,16.4 12.3,17.4 C11,18.4 9,18.4 7.7,17.4 C6.4,16.4 4.7,17 4.2,15.6 C3.7,14.2 2,13.6 2.4,12.2 C2.8,10.8 1.4,9.8 2.2,8.5 C3,7.2 2,5.6 3.1,4.8 C4.2,4 4.8,2.2 6.3,2.8 C7.8,3.4 8.2,1.8 10,1.8 Z' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10,1.8 C11.8,1.8 12.2,3.4 13.7,2.8 C15.2,2.2 15.8,4 16.9,4.8 C18,5.6 17,7.2 17.8,8.5 C18.6,9.8 17.2,10.8 17.6,12.2 C18,13.6 16.3,14.2 15.8,15.6 C15.3,17 13.6,16.4 12.3,17.4 C11,18.4 9,18.4 7.7,17.4 C6.4,16.4 4.7,17 4.2,15.6 C3.7,14.2 2,13.6 2.4,12.2 C2.8,10.8 1.4,9.8 2.2,8.5 C3,7.2 2,5.6 3.1,4.8 C4.2,4 4.8,2.2 6.3,2.8 C7.8,3.4 8.2,1.8 10,1.8 Z' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
@@ -413,4 +419,71 @@ html[data-game="sos"] .sos-help {
     right: auto;
     top: 12px;
   }
+}
+
+/* Results panel */
+html[data-game="sos"] .sos-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+
+html[data-game="sos"] .sos-mini {
+  max-width: 100%;
+  height: auto;
+}
+
+html[data-game="sos"] .sos-res-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+html[data-game="sos"] .sos-res-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 10px;
+  border-radius: 3px;
+  background: linear-gradient(transparent 38%, var(--hl) 38%, var(--hl) 92%, transparent 92%);
+  font-size: 1.1rem;
+}
+
+html[data-game="sos"] .sos-res-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+html[data-game="sos"] .sos-res-shape {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background-color: var(--ink);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+html[data-game="sos"] .sos-res-name {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+html[data-game="sos"] .sos-res-note {
+  margin: 0;
+  font-family: var(--stamp-font);
+  font-size: .88rem;
+  font-weight: 700;
+  color: #222226;
+  text-align: center;
 }

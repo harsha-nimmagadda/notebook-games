@@ -15,6 +15,7 @@ import {
   type SOSState,
   type SOSView,
 } from './engine';
+import { renderResults } from './results';
 import { createUI } from './ui';
 
 const icon = `
@@ -112,6 +113,7 @@ const game: GameDef<SOSState, SOSAction, SOSView, SOSSettings> = {
   engine,
   createUI,
   renderHero,
+  renderResults,
 };
 
 export default game;

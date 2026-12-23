@@ -6,6 +6,7 @@ import {
   isOver,
   type SOSState,
 } from '../src/games/sos/engine';
+import { bestSingleMove } from '../src/games/sos/results';
 import { makeRng } from '../src/games/rng';
 import type { PlayerInfo } from '../src/games/types';
 import { MatchRunner } from '../src/shell/runner';
@@ -313,5 +314,18 @@ describe('SOS engine', () => {
     const a = game.engine.bot(s, s.turn, 'hard', makeRng(1), 0)!;
     expect(performance.now() - t0).toBeLessThan(1500);
     expect(applyMove(s, a.row, a.col, a.letter, 0)).not.toBeNull();
+  });
+
+  it('bestSingleMove finds the highest-scoring fork move', () => {
+    let s = { ...init(players(2), { size: 5, extraTurn: true, turnSec: 0 }, 1, 0), turn: 0 };
+    expect(bestSingleMove(game.engine.view(s, null))).toBeNull();
+
+    for (const [r, c] of [[1, 0], [1, 2], [0, 1], [2, 1], [0, 0], [2, 2], [0, 2], [2, 0]] as const) {
+      s.grid[r * 5 + c] = 'S';
+      s.owners[r * 5 + c] = 1;
+    }
+    s = applyMove(s, 1, 1, 'O', 0)!;
+    const best = bestSingleMove(game.engine.view(s, null));
+    expect(best).toEqual({ count: 4, seat: 0, r: 1, c: 1, letter: 'O' });
   });
 });
