@@ -51,6 +51,11 @@ export interface SOSMoveRecord {
   seat: Seat;
 }
 
+export interface SOSBestMove extends SOSMoveRecord {
+  /** SOS lines completed by that one move. */
+  count: number;
+}
+
 export interface SOSState {
   size: number;
   n: number;
@@ -69,6 +74,8 @@ export interface SOSState {
   lastMove: SOSMoveRecord | null;
   /** SOS lines scored on the last move. */
   lastLines: SOSLine[];
+  /** Highest-scoring single move so far (for the results panel). */
+  best: SOSBestMove | null;
   moves: number;
   turnMs: number;
   turnStart: number;
@@ -189,6 +196,7 @@ export function init(players: PlayerInfo[], settings: SOSSettings, seed: number,
     turn: makeRng(seed).int(players.length),
     lastMove: null,
     lastLines: [],
+    best: null,
     moves: 0,
     turnMs: turnSec * 1000,
     turnStart: now,
@@ -228,6 +236,7 @@ export function applyMove(s: SOSState, row: number, col: number, letter: SOSLett
     turn: nextTurn,
     lastMove: { row, col, letter, seat: s.turn },
     lastLines: newLines,
+    best: newLines.length > (s.best?.count ?? 0) ? { row, col, letter, seat: s.turn, count: newLines.length } : s.best,
     moves: s.moves + 1,
     turnStart: now,
   };
@@ -313,6 +322,10 @@ function parseView(x: unknown): SOSView | null {
   if (!Array.isArray(x.lastLines) || !x.lastLines.every((l) => isValidLine(l, x.grid as string[], size, n))) return null;
   if (!isValidMove(x.lastMove, size, n)) return null;
 
+  // Cosmetic only: a missing or malformed best move is dropped rather than rejecting the view.
+  const b = x.best;
+  const best = isObj(b) && isInt(b.count, 1, 8) && isValidMove(b, size, n) ? (b as unknown as SOSBestMove) : null;
+
   return {
     size,
     n,
@@ -324,6 +337,7 @@ function parseView(x: unknown): SOSView | null {
     turn,
     lastMove: x.lastMove as SOSMoveRecord | null,
     lastLines: x.lastLines as SOSLine[],
+    best,
     moves,
     turnMs,
   };

@@ -7,7 +7,7 @@ import { highlighterSwipe } from './marker';
 import { rng, type Rect } from './paper';
 
 export const STAMP_FONT =
-  '"American Typewriter", "Rockwell", "Courier New", "Liberation Mono", ui-monospace, monospace';
+  '"Special Elite", "American Typewriter", "Rockwell", "Courier New", "Liberation Mono", ui-monospace, monospace';
 
 /** Warm desk surface behind a puzzle-magazine page. */
 export function deskBackground(g: CanvasRenderingContext2D, w: number, h: number, seed = 77): void {
@@ -399,7 +399,7 @@ export function sosStripe(
     color: o.hiliteColor,
     width: o.width,
     progress: p,
-    alpha: o.alpha ?? 0.34,
+    alpha: o.alpha ?? 0.22,
     seed: o.seed,
   });
 
@@ -425,4 +425,25 @@ export function sosStripe(
   g.lineTo(ex, ey);
   g.stroke();
   g.restore();
+}
+
+/** Paper-coloured patch behind a letter that sits on scored stripes, so crossing lines never strike through it. */
+export function letterPatch(g: CanvasRenderingContext2D, cx: number, cy: number, cell: number): void {
+  g.save();
+  g.fillStyle = 'rgba(255, 253, 246, 0.86)';
+  g.beginPath();
+  g.arc(cx, cy, cell * 0.29, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+}
+
+/** Cell indices covered by scored lines (a line spans three cells). */
+export function stripedCells(size: number, lines: readonly { r1: number; c1: number; r3: number; c3: number }[]): Set<number> {
+  const out = new Set<number>();
+  for (const l of lines) {
+    out.add(l.r1 * size + l.c1);
+    out.add(((l.r1 + l.r3) / 2) * size + (l.c1 + l.c3) / 2);
+    out.add(l.r3 * size + l.c3);
+  }
+  return out;
 }

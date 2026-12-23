@@ -328,4 +328,20 @@ describe('SOS engine', () => {
     const best = bestSingleMove(game.engine.view(s, null));
     expect(best).toEqual({ count: 4, seat: 0, r: 1, c: 1, letter: 'O' });
   });
+
+  it('best move counts one move only, not a run of consecutive scoring moves', () => {
+    let s = { ...init(players(2), { size: 5, extraTurn: true, turnSec: 0 }, 1, 0), turn: 0 };
+    // Centre S shared by two SOS lines that are completed by two separate moves in a row.
+    for (const [r, c, l] of [[2, 2, 'S'], [2, 3, 'O'], [2, 1, 'O']] as const) {
+      s.grid[r * 5 + c] = l;
+      s.owners[r * 5 + c] = 0;
+    }
+    s = applyMove(s, 2, 4, 'S', 0)!;
+    s = applyMove(s, 2, 0, 'S', 0)!;
+    expect(s.scores[0]).toBe(2);
+    const v = game.engine.view(s, null);
+    expect(bestSingleMove(v)).toEqual({ count: 1, seat: 0, r: 2, c: 4, letter: 'S' });
+    expect(game.engine.parseView(JSON.parse(JSON.stringify(v)))).toEqual(v);
+    expect(game.engine.parseView({ ...v, best: { count: 99 } })!.best).toBeNull();
+  });
 });

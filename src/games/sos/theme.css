@@ -5,7 +5,7 @@ html[data-game="sos"] {
   --panel-2: #ede5d4;
   --border: #b8aa8f;
   --accent: #1d4ed8;
-  --stamp-font: 'American Typewriter', 'Rockwell', 'Courier New', monospace;
+  --stamp-font: 'Special Elite', 'American Typewriter', 'Rockwell', 'Courier New', monospace;
 }
 
 html[data-game="sos"] body {

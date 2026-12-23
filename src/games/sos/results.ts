@@ -6,7 +6,9 @@ import {
   drawCachedStamp,
   newsprintPage,
   puzzleGrid,
+  letterPatch,
   sosStripe,
+  stripedCells,
   stampShape,
 } from '../_classics/stamp';
 import type { ResultsCtx } from '../types';
@@ -25,56 +27,8 @@ export interface BestMoveInfo {
  * Guarantees at least `v.lastLines.length` when the last move scored.
  */
 export function bestSingleMove(v: SOSView): BestMoveInfo | null {
-  if (v.lines.length === 0) return null;
-
-  let best: BestMoveInfo | null = null;
-  if (v.lastMove && v.lastLines.length > 0) {
-    best = {
-      count: v.lastLines.length,
-      seat: v.lastMove.seat,
-      r: v.lastMove.row,
-      c: v.lastMove.col,
-      letter: v.lastMove.letter,
-    };
-  }
-
-  let i = 0;
-  while (i < v.lines.length) {
-    const seat = v.lines[i]!.seat;
-    let j = i + 1;
-    while (j < v.lines.length && v.lines[j]!.seat === seat) j++;
-
-    const counts = new Map<number, number>();
-    for (let k = i; k < j; k++) {
-      const ln = v.lines[k]!;
-      const cells: [number, number][] = [
-        [ln.r1, ln.c1],
-        [ln.r2, ln.c2],
-        [ln.r3, ln.c3],
-      ];
-      for (const [r, c] of cells) {
-        const idx = cellIndex(v.size, r, c);
-        if (v.owners[idx] === seat) {
-          counts.set(idx, (counts.get(idx) ?? 0) + 1);
-        }
-      }
-    }
-
-    for (const [idx, count] of counts) {
-      if (!best || count > best.count) {
-        best = {
-          count,
-          seat,
-          r: Math.floor(idx / v.size),
-          c: idx % v.size,
-          letter: v.grid[idx] || '?',
-        };
-      }
-    }
-    i = j;
-  }
-
-  return best;
+  const b = v.best;
+  return b ? { count: b.count, seat: b.seat, r: b.row, c: b.col, letter: b.letter } : null;
 }
 
 export function renderResults(rc: ResultsCtx<SOSView>): HTMLElement {
@@ -126,12 +80,14 @@ export function renderResults(rc: ResultsCtx<SOSView>): HTMLElement {
 
     // All rubber-stamped letters on top
     const cache = new StampSpriteCache();
+    const striped = stripedCells(v.size, v.lines);
     for (let r = 0; r < v.size; r++) {
       for (let c = 0; c < v.size; c++) {
         const idx = cellIndex(v.size, r, c);
         const letter = v.grid[idx];
         if (!letter) continue;
         const owner = v.owners[idx] ?? 0;
+        if (striped.has(idx)) letterPatch(g, pad + (c + 0.5) * cell, pad + (r + 0.5) * cell, cell);
         drawCachedStamp(g, cache, {
           letter,
           color: owner >= 0 ? penColor(owner) : PENCIL,

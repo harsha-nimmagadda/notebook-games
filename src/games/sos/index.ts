@@ -1,4 +1,5 @@
 import '@fontsource/patrick-hand/400.css';
+import '@fontsource/special-elite/400.css';
 import './theme.css';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';

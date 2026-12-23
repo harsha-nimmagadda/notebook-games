@@ -184,7 +184,11 @@ export class MatchScreen {
     this.prevCanAct = canAct;
     this.statusEl.classList.toggle('my-turn', canAct);
     if (canAct && persp !== null) this.statusEl.style.setProperty('--ink', penColor(persp));
-    if (!canAct) this.clearTitleAlert();
+    if (!canAct) {
+      this.clearTitleAlert();
+      // Moved before the "Your turn!" banner faded: don't leave it covering the next player's turn.
+      this.stageWrap.querySelector('.turn-banner')?.remove();
+    }
 
     if (over && !this.wasOver) this.finish(sum.outcome!);
     if (!over && this.wasOver) {

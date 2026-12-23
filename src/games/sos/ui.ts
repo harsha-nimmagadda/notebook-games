@@ -9,7 +9,9 @@ import {
   drawCachedStamp,
   newsprintPage,
   puzzleGrid,
+  letterPatch,
   sosStripe,
+  stripedCells,
   stampShape,
 } from '../_classics/stamp';
 import type { GameUI, Seat, UICtx } from '../types';
@@ -73,7 +75,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       <!-- Inked stamp face -->
       <rect class="stamp-pad" x="10" y="38" width="56" height="24" rx="5" stroke="#222226" stroke-width="1.6"/>
       <rect class="stamp-ring" x="14" y="41" width="48" height="18" rx="3"/>
-      <text class="stamp-glyph" x="38" y="54.5" text-anchor="middle" font-family='"American Typewriter","Rockwell","Courier New",monospace' font-weight="900" font-size="18">${letter}</text>
+      <text class="stamp-glyph" x="38" y="54.5" text-anchor="middle" font-family='"Special Elite","American Typewriter","Rockwell","Courier New",monospace' font-weight="900" font-size="18">${letter}</text>
     </svg>`;
     return btn;
   };
@@ -263,6 +265,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
     }
 
     // Rubber-stamped letters (always on top so overlapping stripes never hide letters)
+    const striped = stripedCells(v.size, v.lines);
     for (let r = 0; r < v.size; r++) {
       for (let c = 0; c < v.size; c++) {
         const idx = cellIndex(v.size, r, c);
@@ -312,6 +315,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
           }
         }
 
+        if (striped.has(idx)) letterPatch(g, cx, cy, cell);
         drawCachedStamp(g, stampCache, {
           letter,
           color,
@@ -417,6 +421,16 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
   };
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
+  // Stamped letters and the page heading are baked into cached canvases: rebuild them once the web font is in.
+  let gone = false;
+  void document.fonts
+    ?.load(`40px ${STAMP_FONT}`, 'SO')
+    .then(() => {
+      if (gone) return;
+      stampCache.clear();
+      pc.invalidateStatic();
+    })
+    .catch(() => undefined);
   wrap.append(picker);
 
   // ---- coach marks (first open; reopen with the ? button) ----
@@ -709,6 +723,7 @@ export function createUI(ctx: UICtx<SOSAction, SOSSettings>): GameUI<SOSView> {
       syncTurnTimer(v);
     },
     destroy() {
+      gone = true;
       clearInterval(timerInterval);
       timers.forEach((t) => clearTimeout(t));
       pc.canvas.removeEventListener('pointermove', onMove);
