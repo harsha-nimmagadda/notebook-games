@@ -47,15 +47,21 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
   hud.append(hudRound, hudCategory, hudStatus);
   wrap.append(hud);
 
+  // Main split area (stacked in portrait, side-by-side in short landscape)
+  const mainArea = document.createElement('div');
+  mainArea.className = 'hangman-main';
+
   // Canvas area
   const canvasBox = document.createElement('div');
   canvasBox.className = 'hangman-canvas-area';
-  wrap.append(canvasBox);
+  mainArea.append(canvasBox);
 
   // Controls area
   const controls = document.createElement('div');
   controls.className = 'hangman-controls';
-  wrap.append(controls);
+  mainArea.append(controls);
+
+  wrap.append(mainArea);
 
   ctx.mount.append(wrap);
 
@@ -537,24 +543,44 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
           btn.append(span);
 
           const isGuessed = v.guessedLetters.includes(letter);
+          const isWrong = v.wrongLetters.includes(letter);
           if (isGuessed) {
             btn.disabled = true;
-            btn.classList.add('used');
+            btn.classList.add('used', isWrong ? 'wrong' : 'found');
+            btn.setAttribute('aria-label', `${letter}, ${isWrong ? 'wrong' : 'found'}`);
             const record = v.letterGuesses.find((lg) => lg.letter === letter);
             const guesserSeat = record ? record.seat : 0;
             const ink = chalkColor(guesserSeat);
+            btn.style.setProperty('--key-chalk', ink);
 
             const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
             svg.setAttribute('viewBox', '0 0 32 32');
-            svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', 'M7 7 L25 25 M25 7 L7 25');
-            path.setAttribute('stroke', ink);
-            path.setAttribute('stroke-width', '3');
-            path.setAttribute('stroke-linecap', 'round');
-            svg.append(path);
+            svg.setAttribute('aria-hidden', 'true');
+            svg.setAttribute('class', 'hangman-key-mark');
+            if (isWrong) {
+              // Struck through in guesser's chalk colour
+              const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+              path.setAttribute('d', 'M5 24 L27 8');
+              path.setAttribute('stroke', ink);
+              path.setAttribute('stroke-width', '3');
+              path.setAttribute('stroke-linecap', 'round');
+              svg.append(path);
+            } else {
+              // Circled in guesser's chalk colour
+              const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+              circle.setAttribute('cx', '16');
+              circle.setAttribute('cy', '16');
+              circle.setAttribute('r', '12.5');
+              circle.setAttribute('fill', 'none');
+              circle.setAttribute('stroke', ink);
+              circle.setAttribute('stroke-width', '2.6');
+              circle.setAttribute('stroke-dasharray', '56 3 16 2');
+              circle.setAttribute('stroke-linecap', 'round');
+              svg.append(circle);
+            }
             btn.append(svg);
           } else {
+            btn.setAttribute('aria-label', `Guess letter ${letter}`);
             btn.disabled = !isMyTurn;
             btn.onclick = () => {
               if (isMyTurn) {
@@ -703,6 +729,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       view = v;
       viewer = who;
       canAct = act;
+      wrap.classList.toggle('phase-guessing', v.phase === 'guessing');
 
       hudRound.textContent = `Round ${v.round + 1} of ${v.totalRounds}`;
       hudCategory.textContent = v.category ? `Category: ${v.category}` : '';
