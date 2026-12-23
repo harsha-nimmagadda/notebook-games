@@ -200,3 +200,93 @@ html[data-game="ultimate-tic-tac-toe"] .uttt-zoom-btn.in-full {
     top: 10px;
   }
 }
+
+/* coach marks */
+html[data-game="ultimate-tic-tac-toe"] .uttt-wrap {
+  position: relative;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-coach {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%) rotate(-0.8deg);
+  z-index: 5;
+  width: min(92%, 380px);
+  padding: 12px 14px 10px;
+  background:
+    repeating-linear-gradient(90deg, rgba(70, 120, 200, .09) 0 1px, transparent 1px 14px),
+    repeating-linear-gradient(0deg, rgba(70, 120, 200, .09) 0 1px, transparent 1px 14px),
+    #fbf8ee;
+  color: #2e2e36;
+  border: 2px dashed #e0245e;
+  border-radius: 4px;
+  box-shadow: 3px 6px 12px rgba(50, 38, 18, .38);
+  font-family: 'Caveat', var(--font);
+  font-size: 1.32rem;
+  line-height: 1.18;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-coach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 1.05rem;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-coach-row span {
+  flex: 1;
+  opacity: .72;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-coach-row button {
+  min-height: 40px;
+  min-width: 64px;
+  padding: 4px 12px;
+  font: inherit;
+  border: 1.5px solid #4a5568;
+  border-radius: 5px 8px 6px 9px;
+  background: #fbf9f2;
+  color: #2e2e36;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-coach-row button.primary {
+  background: #1d4ed8;
+  color: #fff;
+  border-color: #15389c;
+}
+
+html[data-game="ultimate-tic-tac-toe"] .uttt-help {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 4;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1.5px solid #4a5568;
+  background: rgba(251, 248, 238, .92);
+  font-family: 'Caveat', var(--font);
+  font-size: 1.55rem;
+  font-weight: 700;
+  color: #1d4ed8;
+  opacity: .88;
+}
+
+@media (max-height: 520px) and (min-aspect-ratio: 11/10) {
+  html[data-game="ultimate-tic-tac-toe"] .uttt-coach {
+    left: auto;
+    right: 10px;
+    bottom: 10px;
+    transform: rotate(-0.8deg);
+    width: 230px;
+    font-size: 1.12rem;
+  }
+  html[data-game="ultimate-tic-tac-toe"] .uttt-help {
+    right: 10px;
+    top: 10px;
+    width: 36px;
+    height: 36px;
+  }
+}

@@ -792,6 +792,72 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
 
   const pc = new PaperCanvas(wrap, draw, drawStatic);
 
+  // ---- coach marks (first open; reopen with the ? button) ----
+  const COACH_KEY = 'nb.uttt.coach';
+  const COACH = [
+    'Tap a square inside the red dashed board to place your mark.',
+    'Where you play sends your opponent next — watch the red arrow!',
+    'Win 3 small boards in a row to win. Sent to a finished board? Play anywhere!',
+  ];
+  const coachSeen = (): boolean => {
+    try {
+      return localStorage.getItem(COACH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const coachDone = () => {
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
+  const coach = document.createElement('div');
+  coach.className = 'uttt-coach';
+  coach.hidden = true;
+  const helpBtn = document.createElement('button');
+  helpBtn.className = 'uttt-help';
+  helpBtn.type = 'button';
+  helpBtn.textContent = '?';
+  helpBtn.setAttribute('aria-label', 'How to play: show hints');
+  wrap.append(coach, helpBtn);
+  let coachStep = 0;
+  const showCoach = (i: number) => {
+    coachStep = i;
+    coach.hidden = false;
+    coach.replaceChildren();
+    const txt = document.createElement('div');
+    txt.className = 'uttt-coach-text';
+    txt.textContent = COACH[i]!;
+    const row = document.createElement('div');
+    row.className = 'uttt-coach-row';
+    const count = document.createElement('span');
+    count.textContent = `${i + 1} / ${COACH.length}`;
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.textContent = 'Skip';
+    skip.onclick = () => {
+      coach.hidden = true;
+      coachDone();
+    };
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'primary';
+    next.textContent = i + 1 < COACH.length ? 'Next' : 'Got it';
+    next.onclick = () => {
+      if (coachStep + 1 < COACH.length) showCoach(coachStep + 1);
+      else {
+        coach.hidden = true;
+        coachDone();
+      }
+    };
+    row.append(count, skip, next);
+    coach.append(txt, row);
+  };
+  helpBtn.onclick = () => showCoach(0);
+  if (!coachSeen()) showCoach(0);
+
   const screenToWorld = (px: number, py: number, now = performance.now()) => {
     const cam = camAtTime(now);
     return {
@@ -1013,6 +1079,8 @@ export function createUI(ctx: UICtx<UTTTAction, UTTTSettings>): GameUI<UTTTView>
       pc.canvas.removeEventListener('pointerup', onUp);
       pc.canvas.removeEventListener('pointercancel', onCancel);
       zoomBtn.remove();
+      coach.remove();
+      helpBtn.remove();
       pc.destroy();
       wrap.remove();
     },
