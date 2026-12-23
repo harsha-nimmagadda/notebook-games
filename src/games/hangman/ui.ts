@@ -1,200 +1,106 @@
 import { PaperCanvas, progress } from '../../paper/canvas';
-import { HAND_FONT, PENCIL, penCircle, penColor, penCross, penDot, penLine, penText } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
+import {
+  CHALK_DISPLAY_FONT,
+  CHALK_HAND_FONT,
+  CHALK_PINK,
+  CHALK_WHITE,
+  CHALK_YELLOW,
+  ChalkFinishedLayer,
+  ChalkGlyphCache,
+  chalkCircle,
+  chalkColor,
+  chalkDot,
+  chalkFlourish,
+  chalkLine,
+  chalkStar,
+  drawCachedChalkLetter,
+  drawChalkEraser,
+  drawChalkboardStatic,
+  getBoardMetrics,
+} from './chalk';
 import type { HangmanAction, HangmanSettings, HangmanView } from './engine';
+import { sounds } from './sounds';
 import { validateSecret, WORDS } from './words';
 
-const STROKE_DRAW_MS = 250;
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STROKE_DRAW_MS = REDUCED ? 0 : 320;
+const LETTER_STAGGER_MS = REDUCED ? 0 : 90;
+const LETTER_POP_MS = REDUCED ? 0 : 200;
+const FLOURISH_MS = REDUCED ? 0 : 480;
+const STARS_MS = REDUCED ? 0 : 950;
+const WIPE_DELAY_MS = REDUCED ? 0 : 1450;
+const WIPE_DUR_MS = REDUCED ? 0 : 1150;
+const MAX_DUST = 64;
+
+interface DustParticle {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  color: string;
+  born: number;
+  life: number;
+}
 
 export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<HangmanView> {
   let view: HangmanView | null = null;
   let viewer: Seat | null = null;
   let canAct = false;
+  let gone = false;
+  let fontGen = 0;
 
   const strokeAt = new Map<number, number>();
+  const charAt = new Map<number, number>();
+  let solveAt = 0;
+  let wipeAt = 0;
+  let lastDrawNow = 0;
+  let lastEmitAt = 0;
+  const timers: number[] = [];
+  const dustPool: DustParticle[] = Array.from({ length: MAX_DUST }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r: 1.5,
+    color: CHALK_WHITE,
+    born: 0,
+    life: 400,
+  }));
+  let dustCursor = 0;
+
+  const spawnDust = (x: number, y: number, color: string, count: number, now: number, spread = 28) => {
+    if (REDUCED) return;
+    for (let i = 0; i < count; i++) {
+      const p = dustPool[dustCursor]!;
+      dustCursor = (dustCursor + 1) % MAX_DUST;
+      p.active = true;
+      p.x = x + (Math.random() - 0.5) * 6;
+      p.y = y + (Math.random() - 0.5) * 6;
+      p.vx = (Math.random() - 0.5) * spread * 2;
+      p.vy = 10 + Math.random() * 26;
+      p.r = 1 + Math.random() * 1.9;
+      p.color = color;
+      p.born = now;
+      p.life = 320 + Math.random() * 240;
+    }
+  };
+
+  const clearTimers = () => {
+    while (timers.length > 0) {
+      clearTimeout(timers.pop());
+    }
+  };
+
+  const glyphCache = new ChalkGlyphCache();
+  const finishedLayer = new ChalkFinishedLayer();
 
   // Mount container
   const wrap = document.createElement('div');
   wrap.className = 'hangman-wrap';
-
-  // Inject scoped styles for hangman
-  const style = document.createElement('style');
-  style.textContent = `
-    .hangman-wrap {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      font-family: ${HAND_FONT};
-      color: #2b2b2b;
-      padding: 4px 8px 8px;
-      overflow-x: hidden;
-      overflow-y: auto;
-      max-width: 900px;
-      margin: 0 auto;
-      width: 100%;
-    }
-    .hangman-hud {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 4px 8px;
-      padding: 4px 8px;
-      font-size: 1.05rem;
-      border-bottom: 1px dashed rgba(59, 59, 59, 0.25);
-      flex: none;
-    }
-    .hangman-hud-round { font-weight: 700; }
-    .hangman-hud-category {
-      background: rgba(29, 78, 216, 0.08);
-      padding: 2px 10px;
-      border-radius: 999px;
-      font-weight: 600;
-    }
-    .hangman-hud-status {
-      font-weight: 600;
-      color: #555;
-    }
-    .hangman-canvas-area {
-      flex: 1;
-      min-height: 220px;
-      max-height: 480px;
-      position: relative;
-      display: flex;
-    }
-    .hangman-controls {
-      flex: none;
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding-top: 4px;
-    }
-    .hangman-setting-card {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      background: rgba(255, 253, 246, 0.95);
-      border: 1px solid #cfc6ad;
-      border-radius: 12px;
-      padding: 12px;
-      box-shadow: 0 4px 12px rgba(60, 50, 30, 0.08);
-    }
-    .hangman-setting-title {
-      font-size: 1.15rem;
-      font-weight: 700;
-      margin: 0;
-    }
-    .hangman-setting-input {
-      width: 100%;
-      min-height: 40px;
-      padding: 6px 12px;
-      border-radius: 10px;
-      border: 1px solid #cfc6ad;
-      font: inherit;
-      font-size: 1.1rem;
-      text-transform: uppercase;
-      background: #fff;
-    }
-    .hangman-setting-btns {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .hangman-keyboard {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      align-items: center;
-      width: 100%;
-    }
-    .hangman-kb-row {
-      display: flex;
-      gap: 3px;
-      width: 100%;
-      max-width: 520px;
-      justify-content: center;
-    }
-    .hangman-key {
-      flex: 1;
-      min-width: 0;
-      height: 42px;
-      border-radius: 8px;
-      border: 1px solid #cfc6ad;
-      background: #fffdf6;
-      font-family: ${HAND_FONT};
-      font-size: 1.25rem;
-      font-weight: 700;
-      color: #2b2b2b;
-      position: relative;
-      padding: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.06);
-      transition: transform .06s, background .1s;
-    }
-    .hangman-key:active:not(:disabled) {
-      transform: translateY(1px);
-    }
-    .hangman-key:disabled {
-      background: rgba(240, 236, 224, 0.6);
-      cursor: not-allowed;
-    }
-    .hangman-key.used span {
-      opacity: 0.35;
-    }
-    .hangman-solve-box {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      max-width: 520px;
-      margin: 2px auto 0;
-      width: 100%;
-    }
-    .hangman-solve-input {
-      flex: 1;
-      min-height: 38px;
-      padding: 4px 10px;
-      border-radius: 10px;
-      border: 1px solid #cfc6ad;
-      font: inherit;
-      font-size: 1.05rem;
-      text-transform: uppercase;
-      background: #fffdf6;
-    }
-    .hangman-solve-hint {
-      font-size: 0.8rem;
-      color: #7a7466;
-      text-align: center;
-    }
-    .hangman-reveal-banner {
-      background: rgba(255, 253, 246, 0.95);
-      border: 1px solid #cfc6ad;
-      border-radius: 12px;
-      padding: 10px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .hangman-reveal-text {
-      font-size: 1.15rem;
-      font-weight: 700;
-    }
-    .hangman-error {
-      color: #c62828;
-      font-size: 0.9rem;
-      font-weight: 600;
-    }
-    @media (max-width: 480px) {
-      .hangman-key { height: 38px; font-size: 1.1rem; }
-      .hangman-hud { font-size: 0.95rem; }
-      .hangman-canvas-area { min-height: 190px; }
-    }
-  `;
-  wrap.append(style);
 
   // HUD elements
   const hud = document.createElement('div');
@@ -208,184 +114,286 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
   hud.append(hudRound, hudCategory, hudStatus);
   wrap.append(hud);
 
+  // Main split area (stacked in portrait, side-by-side in short landscape)
+  const mainArea = document.createElement('div');
+  mainArea.className = 'hangman-main';
+
   // Canvas area
   const canvasBox = document.createElement('div');
   canvasBox.className = 'hangman-canvas-area';
-  wrap.append(canvasBox);
+  mainArea.append(canvasBox);
 
   // Controls area
   const controls = document.createElement('div');
   controls.className = 'hangman-controls';
-  wrap.append(controls);
+  mainArea.append(controls);
+
+  wrap.append(mainArea);
 
   ctx.mount.append(wrap);
 
-  // Drawing helpers
-  const drawGallowsAndFigure = (
+  // Computes gallows & word bounds inside the green slate area
+  const boardRegions = (w: number, h: number) => {
+    const m = getBoardMetrics(w, h);
+    const padX = Math.max(8, Math.round(m.slateW * 0.035));
+    const padY = Math.max(6, Math.round(m.slateH * 0.04));
+    const innerX = m.slateX + padX;
+    const innerY = m.slateY + padY;
+    const innerW = Math.max(40, m.slateW - padX * 2);
+    const innerH = Math.max(40, m.slateH - padY * 2);
+
+    const isWide = w >= 540 || w > h * 1.25;
+    if (isWide) {
+      const gallowsW = Math.round(innerW * 0.42);
+      const wordW = innerW - gallowsW - 8;
+      return {
+        m,
+        gallows: { x: innerX, y: innerY, w: gallowsW, h: innerH },
+        word: { x: innerX + gallowsW + 8, y: innerY, w: wordW, h: innerH },
+      };
+    }
+    const gallowsH = Math.round(innerH * 0.54);
+    const wordH = innerH - gallowsH - 4;
+    return {
+      m,
+      gallows: { x: innerX, y: innerY, w: innerW, h: gallowsH },
+      word: { x: innerX, y: innerY + gallowsH + 4, w: innerW, h: wordH },
+    };
+  };
+
+  // Draws one gallows/figure part (0..9) and returns its active stroke tip
+  const drawPart = (
     g: CanvasRenderingContext2D,
     gx: number,
     gy: number,
     gw: number,
     gh: number,
+    partIdx: number,
+    color: string,
+    prog: number,
     v: HangmanView,
-    now: number,
-  ) => {
-    // 10 parts:
-    // 0: Base / Hill
-    // 1: Upright post
-    // 2: Top beam & support strut
-    // 3: Rope
-    // 4: Head
-    // 5: Torso
-    // 6: Left arm
-    // 7: Right arm
-    // 8: Left leg
-    // 9: Right leg
-
-    const baseLineY = gy + gh * 0.94;
+  ): { x: number; y: number } => {
+    const baseLineY = gy + gh * 0.92;
     const postX = gx + gw * 0.28;
     const postTopY = gy + gh * 0.08;
     const beamRightX = gx + gw * 0.78;
     const ropeX = gx + gw * 0.72;
     const ropeBottomY = gy + gh * 0.23;
 
-    // Head and body geometry
-    const r = Math.min(22, gh * 0.085);
+    const r = Math.min(22, gh * 0.095, gw * 0.12);
     const headCenterY = ropeBottomY + r;
     const torsoTopY = headCenterY + r;
     const torsoBottomY = torsoTopY + gh * 0.24;
     const armY = torsoTopY + gh * 0.06;
-    const armDx = gw * 0.14;
-    const armDy = gh * 0.08;
-    const legDx = gw * 0.13;
-    const legDy = gh * 0.15;
+    const armDx = Math.min(gw * 0.14, gh * 0.18);
+    const armDy = gh * 0.09;
+    const legDx = Math.min(gw * 0.13, gh * 0.16);
+    const legDy = gh * 0.16;
+    const strokeW = Math.max(2.4, Math.min(3.8, Math.min(gw, gh) * 0.017));
 
-    // Build stroke seats
-    const strokeSeats: Seat[] = [];
-    for (const sh of v.strokeHistory) {
-      for (let k = 0; k < sh.count; k++) {
-        strokeSeats.push(sh.seat);
-      }
+    let tip = { x: ropeX, y: headCenterY };
+
+    switch (partIdx) {
+      case 0: // Base & braces
+        tip = chalkLine(g, gx + gw * 0.06, baseLineY, gx + gw * 0.54, baseLineY, {
+          color,
+          width: strokeW * 1.15,
+          seed: 10,
+          progress: prog,
+        });
+        chalkLine(g, gx + gw * 0.16, baseLineY, postX, baseLineY - gh * 0.08, {
+          color,
+          width: strokeW * 0.85,
+          seed: 11,
+          progress: prog,
+        });
+        chalkLine(g, gx + gw * 0.4, baseLineY, postX, baseLineY - gh * 0.08, {
+          color,
+          width: strokeW * 0.85,
+          seed: 12,
+          progress: prog,
+        });
+        break;
+      case 1: // Upright post
+        tip = chalkLine(g, postX, baseLineY, postX, postTopY, {
+          color,
+          width: strokeW * 1.2,
+          seed: 20,
+          progress: prog,
+        });
+        break;
+      case 2: // Top beam & strut
+        tip = chalkLine(g, postX - gw * 0.04, postTopY, beamRightX, postTopY, {
+          color,
+          width: strokeW * 1.15,
+          seed: 30,
+          progress: prog,
+        });
+        chalkLine(g, postX, postTopY + gh * 0.18, postX + gw * 0.18, postTopY, {
+          color,
+          width: strokeW * 0.85,
+          seed: 31,
+          progress: prog,
+        });
+        break;
+      case 3: // Rope
+        tip = chalkLine(g, ropeX, postTopY, ropeX, ropeBottomY, {
+          color,
+          width: strokeW * 0.9,
+          seed: 40,
+          progress: prog,
+        });
+        break;
+      case 4: // Head (gentle cartoonish expression)
+        tip = chalkCircle(g, ropeX, headCenterY, r, { color, width: strokeW, seed: 50, progress: prog });
+        if (v.strokes >= v.maxStrokes && prog > 0.85) {
+          // Cartoonish dizzy/wince eyes (kid-friendly, nothing gory)
+          chalkCircle(g, ropeX - r * 0.34, headCenterY - r * 0.1, r * 0.13, { color: CHALK_WHITE, width: 1.4, seed: 51 });
+          chalkCircle(g, ropeX + r * 0.34, headCenterY - r * 0.1, r * 0.13, { color: CHALK_WHITE, width: 1.4, seed: 52 });
+          chalkLine(g, ropeX - r * 0.28, headCenterY + r * 0.38, ropeX + r * 0.28, headCenterY + r * 0.32, {
+            color: CHALK_WHITE,
+            width: 1.8,
+            wobble: 1.6,
+            seed: 53,
+          });
+        } else if (v.revealReason === 'solved' && prog > 0.85) {
+          // Happy smile
+          chalkDot(g, ropeX - r * 0.32, headCenterY - r * 0.08, 2.2, CHALK_WHITE, 54);
+          chalkDot(g, ropeX + r * 0.32, headCenterY - r * 0.08, 2.2, CHALK_WHITE, 55);
+          chalkLine(g, ropeX - r * 0.3, headCenterY + r * 0.3, ropeX, headCenterY + r * 0.44, {
+            color: CHALK_WHITE,
+            width: 1.8,
+            seed: 56,
+          });
+          chalkLine(g, ropeX, headCenterY + r * 0.44, ropeX + r * 0.3, headCenterY + r * 0.3, {
+            color: CHALK_WHITE,
+            width: 1.8,
+            seed: 57,
+          });
+        }
+        break;
+      case 5: // Torso
+        tip = chalkLine(g, ropeX, torsoTopY, ropeX, torsoBottomY, { color, width: strokeW, seed: 60, progress: prog });
+        break;
+      case 6: // Left arm
+        tip = chalkLine(g, ropeX, armY, ropeX - armDx, armY + armDy, {
+          color,
+          width: strokeW * 0.95,
+          seed: 70,
+          progress: prog,
+        });
+        break;
+      case 7: // Right arm
+        tip = chalkLine(g, ropeX, armY, ropeX + armDx, armY + armDy, {
+          color,
+          width: strokeW * 0.95,
+          seed: 80,
+          progress: prog,
+        });
+        break;
+      case 8: // Left leg
+        tip = chalkLine(g, ropeX, torsoBottomY, ropeX - legDx, torsoBottomY + legDy, {
+          color,
+          width: strokeW * 0.95,
+          seed: 90,
+          progress: prog,
+        });
+        break;
+      case 9: // Right leg
+        tip = chalkLine(g, ropeX, torsoBottomY, ropeX + legDx, torsoBottomY + legDy, {
+          color,
+          width: strokeW * 0.95,
+          seed: 100,
+          progress: prog,
+        });
+        break;
     }
-
-    const preDrawnCount = v.maxStrokes === 6 ? 4 : v.maxStrokes === 8 ? 2 : 0;
-
-    // Draw part helper
-    const drawPart = (partIdx: number, color: string, prog = 1) => {
-      switch (partIdx) {
-        case 0: // Base
-          penLine(g, gx + gw * 0.06, baseLineY, gx + gw * 0.54, baseLineY, { color, width: 3.2, seed: 10, progress: prog });
-          penLine(g, gx + gw * 0.16, baseLineY, postX, baseLineY - gh * 0.08, { color, width: 2.2, seed: 11, progress: prog });
-          penLine(g, gx + gw * 0.4, baseLineY, postX, baseLineY - gh * 0.08, { color, width: 2.2, seed: 12, progress: prog });
-          break;
-        case 1: // Post
-          penLine(g, postX, baseLineY, postX, postTopY, { color, width: 3.5, seed: 20, progress: prog });
-          break;
-        case 2: // Top beam & strut
-          penLine(g, postX - gw * 0.04, postTopY, beamRightX, postTopY, { color, width: 3.2, seed: 30, progress: prog });
-          penLine(g, postX, postTopY + gh * 0.18, postX + gw * 0.18, postTopY, { color, width: 2.2, seed: 31, progress: prog });
-          break;
-        case 3: // Rope
-          penLine(g, ropeX, postTopY, ropeX, ropeBottomY, { color, width: 2.4, seed: 40, progress: prog });
-          break;
-        case 4: // Head
-          penCircle(g, ropeX, headCenterY, r, { color, width: 2.4, seed: 50, progress: prog });
-          if (v.strokes >= v.maxStrokes && prog > 0.8) {
-            // Dead eyes (X)
-            penCross(g, ropeX - r * 0.35, headCenterY - r * 0.05, r * 0.22, { color: PENCIL, width: 1.8, seed: 51 });
-            penCross(g, ropeX + r * 0.35, headCenterY - r * 0.05, r * 0.22, { color: PENCIL, width: 1.8, seed: 52 });
-            // Sad / tongue
-            penLine(g, ropeX - r * 0.25, headCenterY + r * 0.45, ropeX + r * 0.25, headCenterY + r * 0.42, { color: PENCIL, width: 2, seed: 53 });
-          } else if (v.revealReason === 'solved' && prog > 0.8) {
-            // Happy face
-            penDot(g, ropeX - r * 0.32, headCenterY - r * 0.05, 2.2, PENCIL);
-            penDot(g, ropeX + r * 0.32, headCenterY - r * 0.05, 2.2, PENCIL);
-            penLine(g, ropeX - r * 0.3, headCenterY + r * 0.35, ropeX + r * 0.3, headCenterY + r * 0.35, { color: PENCIL, width: 1.8, seed: 54 });
-          }
-          break;
-        case 5: // Torso
-          penLine(g, ropeX, torsoTopY, ropeX, torsoBottomY, { color, width: 2.6, seed: 60, progress: prog });
-          break;
-        case 6: // Left arm
-          penLine(g, ropeX, armY, ropeX - armDx, armY + armDy, { color, width: 2.4, seed: 70, progress: prog });
-          break;
-        case 7: // Right arm
-          penLine(g, ropeX, armY, ropeX + armDx, armY + armDy, { color, width: 2.4, seed: 80, progress: prog });
-          break;
-        case 8: // Left leg
-          penLine(g, ropeX, torsoBottomY, ropeX - legDx, torsoBottomY + legDy, { color, width: 2.4, seed: 90, progress: prog });
-          break;
-        case 9: // Right leg
-          penLine(g, ropeX, torsoBottomY, ropeX + legDx, torsoBottomY + legDy, { color, width: 2.4, seed: 100, progress: prog });
-          break;
-      }
-    };
-
-    // Pre-drawn parts
-    for (let p = 0; p < preDrawnCount; p++) {
-      drawPart(p, PENCIL, 1);
-    }
-
-    // Guessed strokes
-    for (let s = 0; s < v.strokes; s++) {
-      const partIdx = preDrawnCount + s;
-      if (partIdx > 9) break;
-      const seat = strokeSeats[s] ?? 0;
-      const col = penColor(seat);
-      const startT = strokeAt.get(s) ?? 0;
-      const p = progress(now, startT, STROKE_DRAW_MS);
-      drawPart(partIdx, col, p);
-    }
+    return tip;
   };
 
-  const drawWordBlanks = (
-    g: CanvasRenderingContext2D,
-    wx: number,
-    wy: number,
-    ww: number,
-    wh: number,
-    v: HangmanView,
-  ) => {
-    const wordOrPattern = v.word ?? v.pattern;
-    if (!wordOrPattern) return;
-
-    // Split words by space
+  /** Computes word-wrapped lines and letter box sizing so words up to 24 chars wrap at spaces cleanly at 360px. */
+  const layoutWordLines = (wordOrPattern: string, ww: number, wh: number) => {
     const words = wordOrPattern.split(' ');
-    const maxLettersInWord = Math.max(...words.map((w) => w.length), 1);
-    const maxLettersAcross = words.reduce((acc, w) => acc + w.length, 0);
+    const availW = Math.max(40, ww - 16);
+    const availH = Math.max(30, wh - 12);
 
-    // Determine letter box size
-    const availableWidth = ww - 24;
-    let letterW = Math.min(38, Math.max(16, availableWidth / Math.max(8, maxLettersAcross + words.length * 0.8)));
-    if (letterW < 20 && words.length > 1) {
-      // Split into multiple lines
-      letterW = Math.min(36, Math.max(18, availableWidth / (maxLettersInWord + 2)));
-    }
-    const letterGap = Math.max(3, letterW * 0.2);
-    const wordGap = letterW * 0.9;
-    const lineHeight = letterW * 1.5;
+    const maxCandidate = Math.min(38, Math.floor(availH * 0.44));
+    let bestSize = 11;
+    let bestLines: string[][] = [words];
 
-    // Build lines of words that fit
-    const lines: string[][] = [[]];
-    let curLineLen = 0;
-    for (const w of words) {
-      const wWidth = w.length * (letterW + letterGap);
-      if (curLineLen > 0 && curLineLen + wordGap + wWidth > availableWidth) {
-        lines.push([w]);
-        curLineLen = wWidth;
-      } else {
-        lines[lines.length - 1]!.push(w);
-        curLineLen += (curLineLen > 0 ? wordGap : 0) + wWidth;
+    for (let sz = Math.max(11, maxCandidate); sz >= 11; sz--) {
+      const gap = Math.max(2, sz * 0.18);
+      const wGap = Math.max(6, sz * 0.72);
+      const lineH = Math.max(22, sz * 1.48);
+
+      const singleTooWide = words.some((word) => word.length * (sz + gap) - gap > availW);
+      if (singleTooWide) continue;
+
+      const lines: string[][] = [[]];
+      let curW = 0;
+      for (const word of words) {
+        const wWidth = word.length * (sz + gap) - gap;
+        if (curW > 0 && curW + wGap + wWidth > availW) {
+          lines.push([word]);
+          curW = wWidth;
+        } else {
+          lines[lines.length - 1]!.push(word);
+          curW += (curW > 0 ? wGap : 0) + wWidth;
+        }
+      }
+
+      if (lines.length * lineH <= availH) {
+        bestSize = sz;
+        bestLines = lines;
+        break;
       }
     }
 
+    const letterW = bestSize;
+    const letterGap = Math.max(2, letterW * 0.18);
+    const wordGap = Math.max(6, letterW * 0.72);
+    const lineHeight = Math.max(22, letterW * 1.48);
+
+    return { lines: bestLines, letterW, letterGap, wordGap, lineHeight };
+  };
+
+  interface WordCellPos {
+    idx: number;
+    ch: string;
+    x: number;
+    y: number;
+    isGuessed: boolean;
+    isRevealedAnswer: boolean;
+    color: string;
+  }
+
+  const computeWordSlots = (wx: number, wy: number, ww: number, wh: number, v: HangmanView) => {
+    const wordOrPattern = v.word ?? v.pattern;
+    if (!wordOrPattern) {
+      return { slots: [] as WordCellPos[], letterW: 24, minX: wx, maxX: wx, topY: wy, bottomY: wy };
+    }
+    const { lines, letterW, letterGap, wordGap, lineHeight } = layoutWordLines(wordOrPattern, ww, wh);
     const totalLinesH = lines.length * lineHeight;
-    let startY = wy + (wh - totalLinesH) / 2 + letterW * 0.6;
+    const startY = wy + (wh - totalLinesH) / 2 + letterW * 0.92;
+
+    const letterSeat = new Map<string, Seat>();
+    for (const lg of v.letterGuesses) {
+      letterSeat.set(lg.letter, lg.seat);
+    }
+
+    const slots: WordCellPos[] = [];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let topY = Infinity;
+    let bottomY = -Infinity;
 
     let charGlobalIdx = 0;
     for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
       const lineWords = lines[lineIdx]!;
-      const lineWidth = lineWords.reduce((sum, w, i) => sum + w.length * (letterW + letterGap) - letterGap + (i > 0 ? wordGap : 0), 0);
+      const lineWidth = lineWords.reduce(
+        (sum, word, i) => sum + word.length * (letterW + letterGap) - letterGap + (i > 0 ? wordGap : 0),
+        0,
+      );
       let curX = wx + (ww - lineWidth) / 2;
       const curY = startY + lineIdx * lineHeight;
 
@@ -396,278 +404,667 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
           const patternCh = v.pattern[charGlobalIdx] ?? '_';
           const isGuessed = patternCh !== '_' && patternCh !== ' ';
           const isRevealedAnswer = !isGuessed && v.word !== null && ch !== ' ';
+          const seat = letterSeat.get(ch);
+          const color = isGuessed
+            ? seat !== undefined
+              ? chalkColor(seat)
+              : CHALK_WHITE
+            : isRevealedAnswer
+              ? CHALK_PINK
+              : CHALK_WHITE;
 
-          // Underscore blank
-          penLine(g, curX, curY, curX + letterW, curY, { color: PENCIL, width: 2.6, seed: charGlobalIdx * 3 });
-
-          // Letter
-          if (isGuessed) {
-            penText(g, ch, curX + letterW / 2, curY - letterW * 0.45, {
-              size: letterW * 0.95,
-              color: PENCIL,
-              seed: charGlobalIdx * 7,
-            });
-          } else if (isRevealedAnswer) {
-            // Missed letter revealed at round end
-            penText(g, ch, curX + letterW / 2, curY - letterW * 0.45, {
-              size: letterW * 0.95,
-              color: '#dc2626',
-              seed: charGlobalIdx * 7,
-            });
-          }
+          slots.push({
+            idx: charGlobalIdx,
+            ch,
+            x: curX,
+            y: curY,
+            isGuessed,
+            isRevealedAnswer,
+            color,
+          });
+          minX = Math.min(minX, curX);
+          maxX = Math.max(maxX, curX + letterW);
+          topY = Math.min(topY, curY - letterW);
+          bottomY = Math.max(bottomY, curY);
 
           curX += letterW + letterGap;
           charGlobalIdx++;
         }
-        // Account for space
         curX += wordGap - letterGap;
         charGlobalIdx++;
       }
     }
+
+    return { slots, letterW, minX, maxX, topY, bottomY };
+  };
+
+  const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
+    drawChalkboardStatic(g, w, h, 42);
   };
 
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
     const v = view;
     if (!v) return;
+    const { m, gallows, word } = boardRegions(w, h);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dt = lastDrawNow > 0 ? Math.min(0.05, Math.max(0, (now - lastDrawNow) / 1000)) : 0.016;
+    lastDrawNow = now;
 
-    // Draw notebook paper ruled margin line lightly
-    penLine(g, 20, 0, 20, h, { color: 'rgba(220, 70, 70, 0.2)', width: 1.5, wobble: 0 });
+    const strokeSeats: Seat[] = [];
+    for (const sh of v.strokeHistory) {
+      for (let k = 0; k < sh.count; k++) {
+        strokeSeats.push(sh.seat);
+      }
+    }
+    const preDrawnCount = v.maxStrokes === 6 ? 4 : v.maxStrokes === 8 ? 2 : 0;
 
-    const isWide = w >= 600;
-    if (isWide) {
-      // Landscape / wide side-by-side
-      const gallowsW = w * 0.42;
-      const wordW = w * 0.58;
-      drawGallowsAndFigure(g, 10, 10, gallowsW - 15, h - 20, v, now);
-      drawWordBlanks(g, gallowsW, 10, wordW - 20, h - 20, v);
-    } else {
-      // Portrait stacked
-      const gallowsH = h * 0.55;
-      const wordH = h * 0.45;
-      drawGallowsAndFigure(g, 10, 5, w - 20, gallowsH - 10, v, now);
-      drawWordBlanks(g, 10, gallowsH, w - 20, wordH - 10, v);
+    // Partition strokes into finished (cached offscreen) and active (animating)
+    const activeStrokes: { idx: number; partIdx: number; color: string; prog: number }[] = [];
+    let finishedCount = 0;
+    for (let s = 0; s < v.strokes; s++) {
+      const partIdx = preDrawnCount + s;
+      if (partIdx > 9) break;
+      const startT = strokeAt.get(s) ?? 0;
+      const p = progress(now, startT, STROKE_DRAW_MS);
+      const seat = strokeSeats[s] ?? 0;
+      const col = chalkColor(seat);
+      if (p < 1) {
+        activeStrokes.push({ idx: s, partIdx, color: col, prog: p });
+      } else {
+        finishedCount++;
+      }
+    }
+
+    // Partition word letters into finished (baked into cache) and animating
+    const wordLayout = computeWordSlots(word.x, word.y, word.w, word.h, v);
+    const animatingSlots: { slot: WordCellPos; scale: number; alpha: number }[] = [];
+    let finishedLettersSig = '';
+    for (const slot of wordLayout.slots) {
+      if (!slot.isGuessed && !slot.isRevealedAnswer) continue;
+      const startT = charAt.get(slot.idx) ?? 0;
+      if (LETTER_POP_MS <= 0 || startT === 0) {
+        finishedLettersSig += `${slot.idx},`;
+      } else if (now < startT) {
+        continue; // Waiting for turn in stagger
+      } else if (now - startT < LETTER_POP_MS) {
+        const t = (now - startT) / LETTER_POP_MS;
+        const scale = t < 0.65 ? 0.65 + (t / 0.65) * 0.48 : 1.13 - ((t - 0.65) / 0.35) * 0.13;
+        animatingSlots.push({ slot, scale, alpha: Math.min(1, t * 2) });
+      } else {
+        finishedLettersSig += `${slot.idx},`;
+      }
+    }
+
+    const cacheKey = [
+      v.round,
+      v.maxStrokes,
+      v.revealReason ?? '',
+      v.pattern,
+      v.word ?? '',
+      finishedCount,
+      finishedLettersSig,
+      strokeSeats.slice(0, v.strokes).join(','),
+      v.letterGuesses.map((lg) => `${lg.letter}${lg.seat}`).join(','),
+      fontGen,
+    ].join('|');
+
+    finishedLayer.draw(g, w, h, dpr, cacheKey, (fg) => {
+      for (let p = 0; p < preDrawnCount; p++) {
+        drawPart(fg, gallows.x, gallows.y, gallows.w, gallows.h, p, CHALK_WHITE, 1, v);
+      }
+      for (let s = 0; s < v.strokes; s++) {
+        const partIdx = preDrawnCount + s;
+        if (partIdx > 9) break;
+        const startT = strokeAt.get(s) ?? 0;
+        if (progress(now, startT, STROKE_DRAW_MS) < 1) continue;
+        const seat = strokeSeats[s] ?? 0;
+        drawPart(fg, gallows.x, gallows.y, gallows.w, gallows.h, partIdx, chalkColor(seat), 1, v);
+      }
+      for (const slot of wordLayout.slots) {
+        chalkLine(fg, slot.x, slot.y, slot.x + wordLayout.letterW, slot.y, {
+          color: CHALK_WHITE,
+          width: Math.max(2, wordLayout.letterW * 0.1),
+          wobble: 0.7,
+          seed: slot.idx * 3 + 5,
+          alpha: 0.88,
+        });
+        if (!slot.isGuessed && !slot.isRevealedAnswer) continue;
+        const startT = charAt.get(slot.idx) ?? 0;
+        if (LETTER_POP_MS > 0 && startT > 0 && now - startT < LETTER_POP_MS) continue;
+        drawCachedChalkLetter(fg, glyphCache, {
+          letter: slot.ch,
+          color: slot.color,
+          cx: slot.x + wordLayout.letterW / 2,
+          cy: slot.y - wordLayout.letterW * 0.46,
+          size: wordLayout.letterW * 0.96,
+          seed: slot.idx * 7 + 1,
+          font: CHALK_DISPLAY_FONT,
+        });
+      }
+    });
+
+    // Draw actively animating gallows/figure strokes + emit dust along tip
+    for (const st of activeStrokes) {
+      const tip = drawPart(g, gallows.x, gallows.y, gallows.w, gallows.h, st.partIdx, st.color, st.prog, v);
+      if (now - lastEmitAt > 32) {
+        spawnDust(tip.x, tip.y, st.color, 2, now, 22);
+        lastEmitAt = now;
+      }
+    }
+
+    // Draw actively popping letters in turn
+    for (const item of animatingSlots) {
+      const { slot, scale, alpha } = item;
+      drawCachedChalkLetter(g, glyphCache, {
+        letter: slot.ch,
+        color: slot.color,
+        cx: slot.x + wordLayout.letterW / 2,
+        cy: slot.y - wordLayout.letterW * 0.46,
+        size: wordLayout.letterW * 0.96,
+        seed: slot.idx * 7 + 1,
+        font: CHALK_DISPLAY_FONT,
+        scale,
+        alpha,
+      });
+    }
+
+    // Solving flourish & twinkling chalk stars
+    if (v.phase === 'reveal' && v.revealReason === 'solved' && wordLayout.slots.length > 0) {
+      const fProg = solveAt > 0 && FLOURISH_MS > 0 ? progress(now, solveAt, FLOURISH_MS) : 1;
+      chalkFlourish(g, wordLayout.minX - 6, wordLayout.bottomY + 8, wordLayout.maxX + 6, fProg, CHALK_YELLOW, 707);
+
+      const cx = (wordLayout.minX + wordLayout.maxX) / 2;
+      const starPts = [
+        { x: wordLayout.minX - 10, y: wordLayout.topY + 4, r: 9 },
+        { x: wordLayout.maxX + 12, y: wordLayout.topY + 6, r: 10 },
+        { x: cx - 26, y: wordLayout.topY - 6, r: 7 },
+        { x: cx + 28, y: wordLayout.bottomY + 14, r: 7 },
+        { x: wordLayout.maxX + 6, y: wordLayout.bottomY + 10, r: 8 },
+      ];
+      for (let i = 0; i < starPts.length; i++) {
+        const sp = starPts[i]!;
+        const sx = Math.max(m.slateX + 10, Math.min(m.slateX + m.slateW - 10, sp.x));
+        const sy = Math.max(m.slateY + 10, Math.min(m.slateY + m.slateH - 10, sp.y));
+        let sc = 1;
+        let alpha = 0.85;
+        if (solveAt > 0 && STARS_MS > 0) {
+          const stStart = solveAt + 90 + i * 75;
+          if (now < stStart) continue;
+          const q = Math.min(1, (now - stStart) / 420);
+          sc = q < 0.5 ? (q / 0.5) * 1.25 : 1.25 - ((q - 0.5) / 0.5) * 0.25;
+          alpha = Math.min(0.92, q * 1.2);
+        }
+        chalkStar(g, sx, sy, sp.r, i % 2 === 0 ? CHALK_YELLOW : CHALK_WHITE, i * 19 + 3, sc, alpha);
+      }
+    }
+
+    // Completed figure eraser wipe across the slate before the next round
+    if (v.phase === 'reveal' && v.revealReason === 'hanged' && wipeAt > 0 && WIPE_DUR_MS > 0 && now >= wipeAt) {
+      const wt = Math.min(1, (now - wipeAt) / WIPE_DUR_MS);
+      const passes = 4;
+      const totalSweeps = passes;
+      const rawSweep = wt * totalSweeps;
+      const passIdx = Math.min(passes - 1, Math.floor(rawSweep));
+      const passFrac = rawSweep - passIdx;
+      const passH = m.slateH / passes;
+
+      g.save();
+      g.beginPath();
+      g.rect(m.slateX, m.slateY, m.slateW, m.slateH);
+      g.clip();
+
+      // Wiped rows behind the eraser
+      g.fillStyle = 'rgba(37, 66, 54, 0.86)';
+      for (let p = 0; p < passIdx; p++) {
+        g.fillRect(m.slateX, m.slateY + p * passH - 4, m.slateW, passH + 8);
+      }
+      // Active wiping band
+      const even = passIdx % 2 === 0;
+      const curBandY = m.slateY + passIdx * passH;
+      const curX = even ? m.slateX + passFrac * m.slateW : m.slateX + (1 - passFrac) * m.slateW;
+      if (even) {
+        g.fillRect(m.slateX, curBandY - 4, curX - m.slateX, passH + 10);
+      } else {
+        g.fillRect(curX, curBandY - 4, m.slateX + m.slateW - curX, passH + 10);
+      }
+      // Chalky wipe streak along eraser edge
+      g.fillStyle = 'rgba(244, 241, 232, 0.09)';
+      g.fillRect(m.slateX, curBandY + passH * 0.35, m.slateW, 4);
+
+      if (wt < 0.99) {
+        const ey = curBandY + passH * 0.5;
+        drawChalkEraser(g, curX, ey, 50, 22, even ? -0.14 : 0.14);
+        if (now - lastEmitAt > 40) {
+          spawnDust(curX, ey + 6, CHALK_WHITE, 2, now, 34);
+          lastEmitAt = now;
+        }
+      }
+      g.restore();
+    }
+
+    // Update and draw chalk dust particles
+    if (!REDUCED) {
+      g.save();
+      for (let i = 0; i < MAX_DUST; i++) {
+        const p = dustPool[i]!;
+        if (!p.active) continue;
+        const age = now - p.born;
+        if (age >= p.life) {
+          p.active = false;
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 28 * dt;
+        const a = (1 - age / p.life) * 0.72;
+        g.globalAlpha = a;
+        g.fillStyle = p.color;
+        g.beginPath();
+        g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
     }
   };
 
-  const pc = new PaperCanvas(canvasBox, draw);
+  const pc = new PaperCanvas(canvasBox, draw, drawStatic);
 
-  // Render controls according to phase
-  const renderControls = () => {
-    controls.innerHTML = '';
-    const v = view;
-    if (!v) return;
+  // ---- coach marks (first open; reopenable with ? button; inside chalkboard area above keyboard) ----
+  const COACH_KEY = 'nb.hangman.coach';
+  const COACH = [
+    "The setter writes a secret word on the teacher's card (or taps Pick for me) with an optional hint.",
+    'Tap chalk letters or type A–Z to guess. Found letters are circled; misses are struck through and draw a stroke.',
+    'Know the whole word? Type it in Solve for +3 bonus points — careful, a wrong solve costs 2 strokes!',
+  ];
+  const coachSeen = (): boolean => {
+    try {
+      return localStorage.getItem(COACH_KEY) === '1';
+    } catch {
+      return false;
+    }
+  };
+  const coachDone = () => {
+    try {
+      localStorage.setItem(COACH_KEY, '1');
+    } catch {
+      /* ignore */
+    }
+  };
+  const coach = document.createElement('div');
+  coach.className = 'hangman-coach';
+  coach.hidden = true;
+  const helpBtn = document.createElement('button');
+  helpBtn.className = 'hangman-help';
+  helpBtn.type = 'button';
+  helpBtn.textContent = '?';
+  helpBtn.setAttribute('aria-label', 'How to play: show hints');
+  canvasBox.append(coach, helpBtn);
 
-    // 1. Setting phase
-    if (v.phase === 'setting') {
-      const isSetter = viewer !== null && viewer === v.setter;
-      if (isSetter && canAct) {
-        const card = document.createElement('div');
-        card.className = 'hangman-setting-card';
-
-        const title = document.createElement('h3');
-        title.className = 'hangman-setting-title';
-        title.textContent = 'Pick a Secret Word or Phrase';
-
-        const wordInput = document.createElement('input');
-        wordInput.type = 'text';
-        wordInput.className = 'hangman-setting-input';
-        wordInput.placeholder = 'Secret word (3-24 letters)';
-        wordInput.maxLength = 24;
-
-        const catInput = document.createElement('input');
-        catInput.type = 'text';
-        catInput.className = 'hangman-setting-input';
-        catInput.placeholder = 'Category hint (optional, e.g. Animals)';
-        catInput.maxLength = 30;
-
-        const errDiv = document.createElement('div');
-        errDiv.className = 'hangman-error';
-
-        const btns = document.createElement('div');
-        btns.className = 'hangman-setting-btns';
-
-        const randomBtn = document.createElement('button');
-        randomBtn.type = 'button';
-        randomBtn.className = 'btn';
-        randomBtn.textContent = 'Pick for me';
-        randomBtn.onclick = () => {
-          const entry = WORDS[Math.floor(Math.random() * WORDS.length)]!;
-          wordInput.value = entry.word;
-          catInput.value = entry.category;
-          errDiv.textContent = '';
-        };
-
-        const playBtn = document.createElement('button');
-        playBtn.type = 'button';
-        playBtn.className = 'btn primary';
-        playBtn.textContent = 'Set Secret Word';
-        playBtn.onclick = () => {
-          const res = validateSecret(wordInput.value, catInput.value);
-          if (!res.valid) {
-            errDiv.textContent = res.error ?? 'Invalid secret word.';
-            return;
-          }
-          ctx.sound('pen');
-          ctx.act({ type: 'setWord', word: res.word!, category: res.category });
-        };
-
-        btns.append(randomBtn, playBtn);
-        card.append(title, wordInput, catInput, errDiv, btns);
-        controls.append(card);
-      } else {
-        const waiting = document.createElement('div');
-        waiting.className = 'hangman-setting-card';
-        const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
-        const waitP = document.createElement('p');
-        waitP.style.cssText = 'margin:0;font-size:1.15rem;font-weight:600;';
-        waitP.textContent = `Waiting for ${setterName} to set a secret word...`;
-        waiting.append(waitP);
-        controls.append(waiting);
+  let coachStep = 0;
+  const showCoach = (i: number) => {
+    coachStep = i;
+    coach.hidden = false;
+    coach.replaceChildren();
+    const txt = document.createElement('div');
+    txt.className = 'hangman-coach-text';
+    txt.textContent = COACH[i]!;
+    const row = document.createElement('div');
+    row.className = 'hangman-coach-row';
+    const count = document.createElement('span');
+    count.textContent = `${i + 1} / ${COACH.length}`;
+    const skip = document.createElement('button');
+    skip.type = 'button';
+    skip.textContent = 'Skip';
+    skip.onclick = () => {
+      coach.hidden = true;
+      coachDone();
+    };
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'primary';
+    next.textContent = i + 1 < COACH.length ? 'Next' : 'Got it';
+    next.onclick = () => {
+      if (coachStep + 1 < COACH.length) showCoach(coachStep + 1);
+      else {
+        coach.hidden = true;
+        coachDone();
       }
+    };
+    row.append(count, skip, next);
+    coach.append(txt, row);
+  };
+  helpBtn.onclick = () => {
+    sounds.chalkClick();
+    showCoach(0);
+  };
+  if (!coachSeen()) showCoach(0);
+
+  // Redraw cached chalk art once the web fonts finish loading
+  void Promise.all([
+    document.fonts?.load(`400 32px ${CHALK_DISPLAY_FONT}`, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'),
+    document.fonts?.load(`400 24px ${CHALK_HAND_FONT}`, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'),
+  ])
+    .then(() => {
+      if (gone) return;
+      fontGen++;
+      glyphCache.clear();
+      finishedLayer.clear();
+      pc.invalidateStatic();
+    })
+    .catch(() => undefined);
+
+  // Persistent phase controls (never rebuild inputs while they exist in the same phase)
+  // 1. Teacher's notebook card for secret word entry
+  const settingCard = document.createElement('div');
+  settingCard.className = 'hangman-setting-card';
+  settingCard.hidden = true;
+
+  const settingHead = document.createElement('div');
+  settingHead.className = 'hangman-setting-head';
+  const settingTitle = document.createElement('h3');
+  settingTitle.className = 'hangman-setting-title';
+  settingTitle.textContent = 'Pick a Secret Word or Phrase';
+  const settingBadge = document.createElement('span');
+  settingBadge.className = 'hangman-setting-badge';
+  settingBadge.textContent = "Teacher's Card";
+  settingHead.append(settingTitle, settingBadge);
+
+  const wordLabel = document.createElement('label');
+  wordLabel.className = 'hangman-setting-label';
+  wordLabel.textContent = 'Secret word or phrase';
+  const wordInput = document.createElement('input');
+  wordInput.type = 'text';
+  wordInput.className = 'hangman-setting-input';
+  wordInput.placeholder = '3–24 letters (spaces allowed)';
+  wordInput.maxLength = 28;
+  wordInput.autocomplete = 'off';
+  wordInput.spellcheck = false;
+  wordInput.setAttribute('enterkeyhint', 'done');
+  wordLabel.append(wordInput);
+
+  const catLabel = document.createElement('label');
+  catLabel.className = 'hangman-setting-label';
+  catLabel.textContent = 'Category hint (optional)';
+  const catInput = document.createElement('input');
+  catInput.type = 'text';
+  catInput.className = 'hangman-setting-input';
+  catInput.placeholder = 'e.g. Animals, Food & Drink';
+  catInput.maxLength = 30;
+  catInput.autocomplete = 'off';
+  catInput.setAttribute('enterkeyhint', 'done');
+  catLabel.append(catInput);
+
+  const errDiv = document.createElement('div');
+  errDiv.className = 'hangman-error';
+  errDiv.setAttribute('role', 'alert');
+
+  const settingBtns = document.createElement('div');
+  settingBtns.className = 'hangman-setting-btns';
+
+  const randomBtn = document.createElement('button');
+  randomBtn.type = 'button';
+  randomBtn.className = 'btn';
+  randomBtn.textContent = 'Pick for me';
+  randomBtn.onclick = () => {
+    const entry = WORDS[Math.floor(Math.random() * WORDS.length)]!;
+    wordInput.value = entry.word;
+    catInput.value = entry.category;
+    errDiv.textContent = '';
+  };
+
+  const submitSecret = () => {
+    if (!view || view.phase !== 'setting' || !canAct || viewer !== view.setter) return;
+    const res = validateSecret(wordInput.value, catInput.value);
+    if (!res.valid) {
+      errDiv.textContent = res.error ?? 'Invalid secret word.';
       return;
     }
+    errDiv.textContent = '';
+    wordInput.value = '';
+    catInput.value = '';
+    sounds.chalkClick();
+    ctx.act({ type: 'setWord', word: res.word!, category: res.category });
+  };
 
-    // 2. Guessing phase
-    if (v.phase === 'guessing') {
-      // Keyboard
-      const kb = document.createElement('div');
-      kb.className = 'hangman-keyboard';
+  const playBtn = document.createElement('button');
+  playBtn.type = 'button';
+  playBtn.className = 'btn primary';
+  playBtn.textContent = 'Set Secret Word';
+  playBtn.onclick = submitSecret;
 
-      const rows = [
-        ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
-        ['J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'],
-        ['S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
-      ];
+  wordInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitSecret();
+    }
+  });
+  catInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitSecret();
+    }
+  });
 
-      const isMyTurn = canAct && viewer !== null && viewer === v.currentGuesser;
+  settingBtns.append(randomBtn, playBtn);
+  settingCard.append(settingHead, wordLabel, catLabel, errDiv, settingBtns);
 
-      for (const row of rows) {
-        const rowDiv = document.createElement('div');
-        rowDiv.className = 'hangman-kb-row';
-        for (const letter of row) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'hangman-key';
+  // Waiting card (for non-setter seats during setting phase)
+  const waitingCard = document.createElement('div');
+  waitingCard.className = 'hangman-wait-card';
+  waitingCard.hidden = true;
+  const waitingText = document.createElement('p');
+  waitingText.style.margin = '0';
+  waitingCard.append(waitingText);
 
-          const span = document.createElement('span');
-          span.textContent = letter;
-          btn.append(span);
+  // 2. Guessing panel (A-Z chalk keyboard + solve box)
+  const guessingPanel = document.createElement('div');
+  guessingPanel.className = 'hangman-controls';
+  guessingPanel.hidden = true;
 
-          const isGuessed = v.guessedLetters.includes(letter);
-          if (isGuessed) {
-            btn.disabled = true;
-            btn.classList.add('used');
-            const record = v.letterGuesses.find((lg) => lg.letter === letter);
-            const guesserSeat = record ? record.seat : 0;
-            const ink = penColor(guesserSeat);
+  const kb = document.createElement('div');
+  kb.className = 'hangman-keyboard';
+  const rows = [
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'],
+    ['J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R'],
+    ['S', 'T', 'U', 'V', 'W', 'X', 'Y', 'Z'],
+  ];
 
-            // Cross out in guesser ink
-            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            svg.setAttribute('viewBox', '0 0 32 32');
-            svg.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
-            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-            path.setAttribute('d', 'M7 7 L25 25 M25 7 L7 25');
-            path.setAttribute('stroke', ink);
-            path.setAttribute('stroke-width', '3');
-            path.setAttribute('stroke-linecap', 'round');
-            svg.append(path);
-            btn.append(svg);
-          } else {
-            btn.disabled = !isMyTurn;
-            btn.onclick = () => {
-              if (isMyTurn) {
-                ctx.sound('pen');
-                ctx.act({ type: 'guessLetter', letter });
-              }
-            };
-          }
-          rowDiv.append(btn);
-        }
-        kb.append(rowDiv);
-      }
-      controls.append(kb);
+  interface KeySlot {
+    btn: HTMLButtonElement;
+    circle: SVGCircleElement;
+    strike: SVGPathElement;
+  }
+  const keySlots = new Map<string, KeySlot>();
+  const SVG_NS = 'http://www.w3.org/2000/svg';
 
-      // Solve box
-      const solveRow = document.createElement('div');
-      solveRow.className = 'hangman-solve-box';
+  for (const row of rows) {
+    const rowDiv = document.createElement('div');
+    rowDiv.className = 'hangman-kb-row';
+    for (const letter of row) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hangman-key';
+      btn.setAttribute('aria-label', `Guess letter ${letter}`);
 
-      const solveInput = document.createElement('input');
-      solveInput.type = 'text';
-      solveInput.className = 'hangman-solve-input';
-      solveInput.placeholder = isMyTurn ? 'Solve whole word (wrong solve costs 2 strokes)...' : 'Waiting for turn...';
-      solveInput.disabled = !isMyTurn;
+      const span = document.createElement('span');
+      span.textContent = letter;
 
-      const solveBtn = document.createElement('button');
-      solveBtn.type = 'button';
-      solveBtn.className = 'btn small';
-      solveBtn.textContent = 'Solve';
-      solveBtn.disabled = !isMyTurn;
+      const svg = document.createElementNS(SVG_NS, 'svg');
+      svg.setAttribute('viewBox', '0 0 32 32');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('class', 'hangman-key-mark');
 
-      const doSolve = () => {
-        const val = solveInput.value.trim();
-        if (val && isMyTurn) {
-          ctx.sound('pen');
-          ctx.act({ type: 'solve', solution: val });
-          solveInput.value = '';
-        }
+      const circle = document.createElementNS(SVG_NS, 'circle');
+      circle.setAttribute('cx', '16');
+      circle.setAttribute('cy', '16');
+      circle.setAttribute('r', '12.5');
+      circle.setAttribute('fill', 'none');
+      circle.setAttribute('stroke-width', '2.6');
+      circle.setAttribute('stroke-dasharray', '56 3 16 2');
+      circle.setAttribute('stroke-linecap', 'round');
+      circle.style.display = 'none';
+
+      const strike = document.createElementNS(SVG_NS, 'path');
+      strike.setAttribute('d', 'M5 24 L27 8');
+      strike.setAttribute('stroke-width', '3');
+      strike.setAttribute('stroke-linecap', 'round');
+      strike.style.display = 'none';
+
+      svg.append(circle, strike);
+      btn.append(span, svg);
+
+      btn.onclick = () => {
+        if (!view || view.phase !== 'guessing' || !canAct || viewer === null || viewer !== view.currentGuesser) return;
+        if (view.guessedLetters.includes(letter)) return;
+        sounds.chalkClick();
+        ctx.act({ type: 'guessLetter', letter });
       };
 
-      solveBtn.onclick = doSolve;
-      solveInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          doSolve();
-        }
-      });
+      keySlots.set(letter, { btn, circle, strike });
+      rowDiv.append(btn);
+    }
+    kb.append(rowDiv);
+  }
 
-      solveRow.append(solveInput, solveBtn);
-      controls.append(solveRow);
+  const solveRow = document.createElement('div');
+  solveRow.className = 'hangman-solve-box';
 
-      const hint = document.createElement('div');
-      hint.className = 'hangman-solve-hint';
-      hint.textContent = 'Tip: You can also press keys A–Z on your physical keyboard to guess';
-      controls.append(hint);
+  const solveInput = document.createElement('input');
+  solveInput.type = 'text';
+  solveInput.className = 'hangman-solve-input';
+  solveInput.maxLength = 50;
+  solveInput.autocomplete = 'off';
+  solveInput.spellcheck = false;
+  solveInput.setAttribute('aria-label', 'Solve whole word');
+  solveInput.setAttribute('enterkeyhint', 'send');
 
-      return;
+  const solveBtn = document.createElement('button');
+  solveBtn.type = 'button';
+  solveBtn.className = 'btn small';
+  solveBtn.textContent = 'Solve';
+
+  const doSolve = () => {
+    if (!view || view.phase !== 'guessing' || !canAct || viewer === null || viewer !== view.currentGuesser) return;
+    const val = solveInput.value.trim();
+    if (val) {
+      sounds.chalkClick();
+      ctx.act({ type: 'solve', solution: val });
+      solveInput.value = '';
+    }
+  };
+
+  solveBtn.onclick = doSolve;
+  solveInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      doSolve();
+    }
+  });
+
+  solveRow.append(solveInput, solveBtn);
+
+  const solveHint = document.createElement('div');
+  solveHint.className = 'hangman-solve-hint';
+  solveHint.textContent = 'Tip: You can also press keys A–Z on your physical keyboard to guess';
+
+  guessingPanel.append(kb, solveRow, solveHint);
+
+  // 3. Reveal banner
+  const revealBanner = document.createElement('div');
+  revealBanner.className = 'hangman-reveal-banner';
+  revealBanner.hidden = true;
+  const revealText = document.createElement('div');
+  revealText.className = 'hangman-reveal-text';
+  const nextBtn = document.createElement('button');
+  nextBtn.type = 'button';
+  nextBtn.className = 'btn primary';
+  nextBtn.onclick = () => {
+    if (!view || view.phase !== 'reveal' || !canAct || viewer === null || viewer !== view.setter) return;
+    ctx.act({ type: 'nextRound' });
+  };
+  revealBanner.append(revealText, nextBtn);
+
+  // 4. Over banner
+  const overBanner = document.createElement('div');
+  overBanner.className = 'hangman-reveal-banner';
+  overBanner.hidden = true;
+  const overText = document.createElement('div');
+  overText.className = 'hangman-reveal-text';
+  overText.textContent = 'Game Over! Final scores are in.';
+  overBanner.append(overText);
+
+  controls.append(settingCard, waitingCard, guessingPanel, revealBanner, overBanner);
+
+  // Patch persistent controls in place without replacing focused inputs
+  const syncControls = (v: HangmanView, fresh: boolean) => {
+    const isSetterCard = v.phase === 'setting' && canAct && viewer !== null && viewer === v.setter;
+    const isSettingWait = v.phase === 'setting' && !isSetterCard;
+
+    settingCard.hidden = !isSetterCard;
+    if (!isSetterCard || fresh) {
+      wordInput.value = '';
+      catInput.value = '';
+      errDiv.textContent = '';
     }
 
-    // 3. Reveal phase
-    if (v.phase === 'reveal') {
-      const banner = document.createElement('div');
-      banner.className = 'hangman-reveal-banner';
+    waitingCard.hidden = !isSettingWait;
+    if (isSettingWait) {
+      const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
+      waitingText.textContent = `Waiting for ${setterName} to set a secret word...`;
+    }
 
-      const text = document.createElement('div');
-      text.className = 'hangman-reveal-text';
+    const isGuessing = v.phase === 'guessing';
+    guessingPanel.hidden = !isGuessing;
+    if (fresh) {
+      solveInput.value = '';
+    }
+    if (isGuessing) {
+      const isMyTurn = canAct && viewer !== null && viewer === v.currentGuesser;
+      for (const [letter, slot] of keySlots) {
+        const isGuessed = v.guessedLetters.includes(letter);
+        const isWrong = v.wrongLetters.includes(letter);
+        if (isGuessed) {
+          slot.btn.disabled = true;
+          slot.btn.className = `hangman-key used ${isWrong ? 'wrong' : 'found'}`;
+          slot.btn.setAttribute('aria-label', `${letter}, ${isWrong ? 'wrong' : 'found'}`);
+          const record = v.letterGuesses.find((lg) => lg.letter === letter);
+          const ink = chalkColor(record ? record.seat : 0);
+          slot.btn.style.setProperty('--key-chalk', ink);
+          slot.circle.style.display = isWrong ? 'none' : '';
+          slot.circle.setAttribute('stroke', ink);
+          slot.strike.style.display = isWrong ? '' : 'none';
+          slot.strike.setAttribute('stroke', ink);
+        } else {
+          slot.btn.disabled = !isMyTurn;
+          slot.btn.className = 'hangman-key';
+          slot.btn.setAttribute('aria-label', `Guess letter ${letter}`);
+          slot.btn.style.removeProperty('--key-chalk');
+          slot.circle.style.display = 'none';
+          slot.strike.style.display = 'none';
+        }
+      }
+
+      solveInput.disabled = !isMyTurn;
+      const nextPlaceholder = isMyTurn ? 'Solve whole word (wrong = 2 strokes)...' : 'Waiting for turn...';
+      if (solveInput.placeholder !== nextPlaceholder) solveInput.placeholder = nextPlaceholder;
+      solveBtn.disabled = !isMyTurn;
+    }
+
+    const isReveal = v.phase === 'reveal';
+    revealBanner.hidden = !isReveal;
+    if (isReveal) {
       if (v.revealReason === 'solved') {
         const solverName = v.solver !== null ? (ctx.players[v.solver]?.name ?? `Player ${v.solver + 1}`) : 'Someone';
-        text.textContent = `${solverName} solved the word! (+3 bonus)`;
+        revealText.textContent = `${solverName} solved the word! (+3 bonus)`;
       } else {
         const setterName = ctx.players[v.setter]?.name ?? `Player ${v.setter + 1}`;
-        text.textContent = `The figure was completed! Setter ${setterName} scores ${v.maxStrokes} points!`;
+        revealText.textContent = `The figure was completed! Setter ${setterName} scores ${v.maxStrokes} points!`;
       }
-
-      const nextBtn = document.createElement('button');
-      nextBtn.type = 'button';
-      nextBtn.className = 'btn primary';
       nextBtn.textContent = v.round + 1 < v.totalRounds ? 'Next Round' : 'Finish Game';
       nextBtn.disabled = !(canAct && viewer !== null && viewer === v.setter);
-      nextBtn.onclick = () => {
-        if (nextBtn.disabled) return;
-        ctx.act({ type: 'nextRound' });
-      };
-
-      banner.append(text, nextBtn);
-      controls.append(banner);
-      return;
     }
 
-    // 4. Over phase
-    if (v.phase === 'over') {
-      const overCard = document.createElement('div');
-      overCard.className = 'hangman-reveal-banner';
-      overCard.innerHTML = `<div class="hangman-reveal-text">Game Over! Final scores are in.</div>`;
-      controls.append(overCard);
-    }
+    overBanner.hidden = v.phase !== 'over';
   };
 
   // Physical keyboard listener
@@ -681,7 +1078,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     }
     const key = e.key.toUpperCase();
     if (/^[A-Z]$/.test(key) && !view.guessedLetters.includes(key)) {
-      ctx.sound('pen');
+      sounds.chalkClick();
       ctx.act({ type: 'guessLetter', letter: key });
     }
   };
@@ -694,34 +1091,86 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       const fresh = !prev || prev.round !== v.round || v.moves < prev.moves;
 
       if (fresh) {
+        clearTimers();
         strokeAt.clear();
+        charAt.clear();
+        solveAt = 0;
+        wipeAt = 0;
+        for (const p of dustPool) p.active = false;
       }
 
-      // Record timestamps for new strokes
+      let animMs = 0;
+
       for (let s = 0; s < v.strokes; s++) {
         if (!strokeAt.has(s)) {
           strokeAt.set(s, fresh ? 0 : now);
+          if (!fresh && STROKE_DRAW_MS > 0) {
+            animMs = Math.max(animMs, STROKE_DRAW_MS + 420);
+          }
         }
       }
 
-      // Play sound effects for moves
+      // Stagger newly revealed letters into each blank in turn
+      const displayStr = v.word ?? v.pattern;
+      const newlyRevealed: number[] = [];
+      for (let i = 0; i < displayStr.length; i++) {
+        const ch = displayStr[i]!;
+        if (ch === ' ') continue;
+        const isPatternRevealed = v.pattern[i] !== undefined && v.pattern[i] !== '_' && v.pattern[i] !== ' ';
+        const isEndReveal = v.phase === 'reveal' && v.word !== null && prev?.phase !== 'reveal';
+        const isSetterPreview = !isPatternRevealed && v.phase !== 'reveal' && v.word !== null;
+
+        if (isSetterPreview) {
+          if (!charAt.has(i)) charAt.set(i, 0);
+        } else if ((isPatternRevealed || isEndReveal) && !charAt.has(i)) {
+          if (fresh) {
+            charAt.set(i, 0);
+          } else {
+            newlyRevealed.push(i);
+          }
+        }
+      }
+
+      if (newlyRevealed.length > 0 && !fresh) {
+        newlyRevealed.forEach((idx, k) => {
+          const t = now + k * LETTER_STAGGER_MS;
+          charAt.set(idx, t);
+          timers.push(window.setTimeout(() => sounds.chalkTap(k), k * LETTER_STAGGER_MS));
+        });
+        const lastLetterEnd = (newlyRevealed.length - 1) * LETTER_STAGGER_MS + LETTER_POP_MS;
+        animMs = Math.max(animMs, lastLetterEnd);
+      }
+
       if (!fresh && prev && v.moves > prev.moves) {
-        if (v.phase === 'reveal') {
-          ctx.sound(v.revealReason === 'solved' ? 'win' : 'lose');
-        } else if (v.strokes > prev.strokes) {
-          ctx.sound('miss');
-        } else if (v.scores.some((sc, i) => sc > (prev.scores[i] ?? 0))) {
-          ctx.sound('hit');
-        } else {
-          ctx.sound('pen');
+        if (v.strokes > prev.strokes) {
+          sounds.chalkScreech();
+          try {
+            navigator.vibrate?.(20);
+          } catch {
+            /* not supported */
+          }
+        }
+        if (v.phase === 'reveal' && prev.phase !== 'reveal') {
+          if (v.revealReason === 'solved') {
+            const delay = Math.max(0, (newlyRevealed.length - 1) * LETTER_STAGGER_MS) + (REDUCED ? 0 : 120);
+            solveAt = now + delay;
+            timers.push(window.setTimeout(() => sounds.flourish(), delay));
+            animMs = Math.max(animMs, delay + Math.max(FLOURISH_MS, STARS_MS));
+          } else if (v.revealReason === 'hanged') {
+            if (!REDUCED && WIPE_DUR_MS > 0) {
+              wipeAt = now + WIPE_DELAY_MS;
+              timers.push(window.setTimeout(() => sounds.eraserWipe(), WIPE_DELAY_MS));
+              animMs = Math.max(animMs, WIPE_DELAY_MS + WIPE_DUR_MS + 120);
+            }
+          }
         }
       }
 
       view = v;
       viewer = who;
       canAct = act;
+      wrap.classList.toggle('phase-guessing', v.phase === 'guessing');
 
-      // Update HUD
       hudRound.textContent = `Round ${v.round + 1} of ${v.totalRounds}`;
       hudCategory.textContent = v.category ? `Category: ${v.category}` : '';
       hudCategory.style.display = v.category ? 'inline-block' : 'none';
@@ -738,11 +1187,18 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         hudStatus.textContent = 'Game over';
       }
 
-      renderControls();
-      pc.animate(STROKE_DRAW_MS + 80);
+      syncControls(v, fresh);
+      if (REDUCED || fresh || animMs <= 0) pc.redraw();
+      else pc.animate(animMs + 60);
     },
     destroy() {
+      gone = true;
+      clearTimers();
       window.removeEventListener('keydown', onKeyDown);
+      glyphCache.clear();
+      finishedLayer.dispose();
+      coach.remove();
+      helpBtn.remove();
       pc.destroy();
       wrap.remove();
     },

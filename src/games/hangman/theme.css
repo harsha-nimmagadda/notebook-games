@@ -1,0 +1,979 @@
+/* Hangman: classroom green slate chalkboard, wooden trim, chalk sticks & teacher's card. Scoped under html[data-game="hangman"]. */
+html[data-game="hangman"] {
+  --bg: #1e352b;
+  --bg-2: #243e33;
+  --panel: #254034;
+  --panel-2: #2e4d3f;
+  --border: #7a4b2a;
+  --text: #f4f1e8;
+  --dim: #c6d6cd;
+  --accent: #ffd166;
+  --accent-ink: #1a2820;
+  --danger: #ff8fab;
+  --warn: #ffd166;
+  --chalk-display: 'Fredericka the Great', Georgia, serif;
+  --chalk-hand: 'Gochi Hand', 'Segoe Print', cursive;
+  --font: var(--chalk-hand);
+  color-scheme: dark;
+  background-color: #182b23;
+  background-image:
+    radial-gradient(ellipse at 50% 0%, rgba(72, 118, 96, 0.28), transparent 65%),
+    repeating-linear-gradient(90deg, rgba(12, 24, 18, 0.14) 0 2px, transparent 2px 18px);
+}
+
+html[data-game="hangman"] body {
+  background: transparent;
+  color: var(--text);
+  font-family: var(--chalk-hand);
+}
+
+html[data-game="hangman"] :focus-visible {
+  outline: 3px solid #ffd166;
+  outline-offset: 2px;
+}
+
+/* ---- top bar (wooden classroom rail) ---- */
+html[data-game="hangman"] .mbar {
+  background: linear-gradient(180deg, #6b4123 0%, #57331a 100%);
+  border-bottom: 3px solid #3c210f;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 224, 185, 0.18);
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .mbar-title h2 {
+  font-family: var(--chalk-display);
+  font-weight: 400;
+  font-size: 1.5rem;
+  letter-spacing: 0.03em;
+  color: #f4f1e8;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+html[data-game="hangman"] .mbar-status {
+  color: #e6dfd0;
+  font-size: 1rem;
+}
+
+html[data-game="hangman"] .mbar-status.my-turn {
+  color: #ffd166;
+}
+
+html[data-game="hangman"] .icon-btn {
+  background: #233c31;
+  color: #f4f1e8;
+  border: 1.5px solid #9c6a44;
+  border-radius: 10px;
+}
+
+html[data-game="hangman"] .icon-btn:hover {
+  background: #2d4c3e;
+}
+
+/* ---- player strip (chalkboard slate tags with per-seat chalk colour & shape) ---- */
+html[data-game="hangman"] .strip {
+  gap: 7px;
+  padding: 6px 10px 4px;
+}
+
+html[data-game="hangman"] .strip .chip {
+  --chalk: #f4f1e8;
+  background: #20372d;
+  border: 1.5px solid var(--chalk);
+  border-radius: 8px;
+  color: var(--chalk);
+  font-family: var(--chalk-hand);
+  font-size: 1rem;
+  padding: 4px 10px;
+  min-height: 32px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+}
+
+html[data-game="hangman"] .strip .chip:nth-child(6n + 1) { --chalk: #f4f1e8; }
+html[data-game="hangman"] .strip .chip:nth-child(6n + 2) { --chalk: #ffd166; }
+html[data-game="hangman"] .strip .chip:nth-child(6n + 3) { --chalk: #ff8fab; }
+html[data-game="hangman"] .strip .chip:nth-child(6n + 4) { --chalk: #8ecae6; }
+html[data-game="hangman"] .strip .chip:nth-child(6n + 5) { --chalk: #95d5b2; }
+html[data-game="hangman"] .strip .chip:nth-child(6n + 6) { --chalk: #ffb774; }
+
+html[data-game="hangman"] .strip .chip::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background-color: var(--chalk);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+html[data-game="hangman"] .strip .chip:nth-child(6n + 1)::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='7' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='7' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
+}
+html[data-game="hangman"] .strip .chip:nth-child(6n + 2)::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 18,17 2,17' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 18,17 2,17' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+html[data-game="hangman"] .strip .chip:nth-child(6n + 3)::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='3' y='3' width='14' height='14' rx='2' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Crect x='3' y='3' width='14' height='14' rx='2' fill='none' stroke='black' stroke-width='2.6'/%3E%3C/svg%3E");
+}
+html[data-game="hangman"] .strip .chip:nth-child(6n + 4)::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 18,10 10,18 2,10' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 18,10 10,18 2,10' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+html[data-game="hangman"] .strip .chip:nth-child(6n + 5)::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 17,6 17,14 10,18 3,14 3,6' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,2 17,6 17,14 10,18 3,14 3,6' fill='none' stroke='black' stroke-width='2.4' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+html[data-game="hangman"] .strip .chip:nth-child(6n + 6)::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,1.8 12.5,7 18.2,7.8 14,11.8 15,17.5 10,14.8 5,17.5 6,11.8 1.8,7.8 7.5,7' fill='none' stroke='black' stroke-width='2.1' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpolygon points='10,1.8 12.5,7 18.2,7.8 14,11.8 15,17.5 10,14.8 5,17.5 6,11.8 1.8,7.8 7.5,7' fill='none' stroke='black' stroke-width='2.1' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+html[data-game="hangman"] .strip .chip.active {
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 2px var(--chalk), 0 4px 10px rgba(0, 0, 0, 0.35);
+  background: #2b4a3c;
+}
+
+html[data-game="hangman"] .strip .chip.won {
+  background: #ffd166;
+  color: #1a2820;
+  border-color: #fff3c4;
+}
+
+html[data-game="hangman"] .strip .chip.won::before {
+  background-color: #1a2820;
+}
+
+html[data-game="hangman"] .strip .chip .chip-score {
+  font-family: var(--chalk-display);
+  font-size: 1.05rem;
+}
+
+/* ---- buttons ---- */
+html[data-game="hangman"] .btn {
+  background: #274437;
+  color: #f4f1e8;
+  border: 1.5px solid rgba(244, 241, 232, 0.42);
+  border-radius: 10px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+html[data-game="hangman"] .btn:hover:not(:disabled) {
+  background: #315646;
+  border-color: rgba(244, 241, 232, 0.7);
+}
+
+html[data-game="hangman"] .btn.primary {
+  background: #ffd166;
+  color: #1a2820;
+  border-color: #d9a432;
+  box-shadow: 0 2px 0 #9f7115;
+}
+
+html[data-game="hangman"] .btn.primary:hover:not(:disabled) {
+  background: #ffdc85;
+}
+
+html[data-game="hangman"] .btn.danger {
+  border-color: rgba(255, 143, 171, 0.72);
+  color: #ff9ebc;
+}
+
+html[data-game="hangman"] .big-sub {
+  opacity: 0.85;
+}
+
+/* ---- turn banner & curtain ---- */
+html[data-game="hangman"] .turn-banner {
+  background: #fbf7ea;
+  color: #1c2822;
+  border: 3px solid #7a4b2a;
+  border-radius: 12px;
+  font-family: var(--chalk-display);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45), inset 0 0 0 2px var(--ink, #7a4b2a);
+}
+
+html[data-game="hangman"] .curtain {
+  background:
+    radial-gradient(ellipse at 50% 35%, #2f4f41 0%, #1d342a 85%);
+  border-top: 2px solid #472812;
+}
+
+html[data-game="hangman"] .curtain-card {
+  background: #fbf7ea;
+  color: #1c2822;
+  border: 4px solid #7a4b2a;
+  border-radius: 14px;
+  padding: 20px 18px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+html[data-game="hangman"] .curtain-card b {
+  background: #ffffff;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 1px solid rgba(30, 45, 36, 0.16);
+}
+
+html[data-game="hangman"] .curtain-card .dim {
+  color: #3f4e45;
+}
+
+/* ---- game page & panels ---- */
+html[data-game="hangman"] .gamepage {
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .hangman-hero {
+  width: 150px;
+  height: 150px;
+  flex: none;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.42));
+  transform: rotate(-2deg);
+}
+
+html[data-game="hangman"] .rules {
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .panel {
+  background: #243e33;
+  border: 2px solid #7a4b2a;
+  border-radius: 12px;
+  color: #f4f1e8;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+html[data-game="hangman"] .sub,
+html[data-game="hangman"] .field-label,
+html[data-game="hangman"] .hint,
+html[data-game="hangman"] .dim {
+  color: #c6d6cd;
+}
+
+html[data-game="hangman"] .seg {
+  background: #1d3329;
+  color: #f4f1e8;
+  border-color: rgba(244, 241, 232, 0.35);
+}
+
+html[data-game="hangman"] .seg.on {
+  background: #ffd166;
+  color: #1a2820;
+  border-color: #ffe39b;
+}
+
+html[data-game="hangman"] .seg.on .seg-sub {
+  color: #27372e;
+}
+
+html[data-game="hangman"] .seg-sub {
+  color: #c6d6cd;
+}
+
+html[data-game="hangman"] .toggle-text small {
+  color: #c6d6cd;
+}
+
+/* ---- lobby ---- */
+html[data-game="hangman"] .lobby {
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .room-code {
+  font-family: var(--chalk-display);
+  color: #ffd166;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+html[data-game="hangman"] .game-name {
+  font-family: var(--chalk-display);
+  color: #ffd166;
+}
+
+html[data-game="hangman"] .slot {
+  background: #21382e;
+  border: 1.5px solid rgba(244, 241, 232, 0.3);
+  border-top: 4px solid var(--ink, #ffd166);
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .tag {
+  background: #182b23;
+  color: #d6e2db;
+}
+
+html[data-game="hangman"] .tag.ok {
+  background: rgba(149, 213, 178, 0.2);
+  color: #95d5b2;
+}
+
+html[data-game="hangman"] .tag.wait {
+  background: rgba(255, 209, 102, 0.2);
+  color: #ffd166;
+}
+
+html[data-game="hangman"] .game-select,
+html[data-game="hangman"] .tiny-select,
+html[data-game="hangman"] .chat-input {
+  background: #182b23;
+  color: #f4f1e8;
+  border-color: rgba(244, 241, 232, 0.38);
+}
+
+html[data-game="hangman"] .chat {
+  background: #21382e;
+  border: 2px solid #7a4b2a;
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .chat.in-game {
+  background: rgba(30, 53, 43, 0.96);
+}
+
+html[data-game="hangman"] .chat-head,
+html[data-game="hangman"] .chat-form {
+  border-color: rgba(244, 241, 232, 0.22);
+}
+
+html[data-game="hangman"] .msg.system {
+  color: #c6d6cd;
+}
+
+html[data-game="hangman"] .voice-peer {
+  background: #182b23;
+  color: #f4f1e8;
+}
+
+/* ---- modals (warm teacher's desk card so local-seat inks & dark text keep >= 4.5:1 contrast) ---- */
+html[data-game="hangman"] .backdrop {
+  background: rgba(10, 20, 15, 0.62);
+}
+
+html[data-game="hangman"] .modal {
+  background:
+    repeating-linear-gradient(transparent 0 29px, rgba(80, 130, 190, 0.14) 29px 30px),
+    #fbf7ea;
+  color: #1f2b24;
+  border: 3px solid #7a4b2a;
+  border-radius: 14px;
+  box-shadow: 0 20px 54px rgba(0, 0, 0, 0.5);
+}
+
+html[data-game="hangman"] .modal-head {
+  border-bottom: 1.5px solid rgba(122, 75, 42, 0.28);
+}
+
+html[data-game="hangman"] .modal-title {
+  font-family: var(--chalk-display);
+  color: #1f2b24;
+  font-size: 1.45rem;
+}
+
+html[data-game="hangman"] .modal-close {
+  color: #1f2b24;
+  border-color: #9e8d70;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+html[data-game="hangman"] .modal-foot {
+  border-top: 1.5px solid rgba(122, 75, 42, 0.22);
+}
+
+html[data-game="hangman"] .modal .dim,
+html[data-game="hangman"] .modal .res-reason,
+html[data-game="hangman"] .modal .res-note,
+html[data-game="hangman"] .modal table.results th {
+  color: #46544b;
+}
+
+html[data-game="hangman"] .modal table.results td {
+  border-top-color: rgba(122, 75, 42, 0.22);
+  color: #1f2b24;
+}
+
+html[data-game="hangman"] .modal .btn {
+  background: #fffdf6;
+  color: #1f2b24;
+  border-color: #8f7e62;
+  box-shadow: 0 2px 0 rgba(60, 45, 25, 0.25);
+}
+
+html[data-game="hangman"] .modal .btn.primary {
+  background: #234335;
+  color: #ffd166;
+  border-color: #182e24;
+  box-shadow: 0 2px 0 #12241c;
+}
+
+html[data-game="hangman"] .modal .seat-name,
+html[data-game="hangman"] .modal .seat-kind,
+html[data-game="hangman"] .modal .name-input,
+html[data-game="hangman"] .modal .code-input {
+  background: #ffffff;
+  border-color: #9e8d70;
+}
+
+html[data-game="hangman"] .modal .seat-kind,
+html[data-game="hangman"] .modal .name-input,
+html[data-game="hangman"] .modal .code-input {
+  color: #1f2b24;
+}
+
+/* ---- in-game hangman stage & controls ---- */
+html[data-game="hangman"] .hangman-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  font-family: var(--chalk-hand);
+  color: #f4f1e8;
+  padding: 2px 3px 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  max-width: 980px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+html[data-game="hangman"] .hangman-wrap.phase-guessing {
+  overflow: hidden;
+}
+
+html[data-game="hangman"] .hangman-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 2px 6px 4px;
+  font-size: 0.96rem;
+  flex: none;
+  min-height: 24px;
+}
+
+html[data-game="hangman"] .hangman-hud-round {
+  font-weight: 700;
+  color: #f4f1e8;
+  white-space: nowrap;
+}
+
+html[data-game="hangman"] .hangman-hud-category {
+  background: rgba(255, 209, 102, 0.16);
+  border: 1px solid rgba(255, 209, 102, 0.55);
+  color: #ffd166;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+
+html[data-game="hangman"] .hangman-hud-status {
+  font-weight: 600;
+  color: #d6e2db;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-game="hangman"] .hangman-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+html[data-game="hangman"] .hangman-canvas-area {
+  flex: 1;
+  min-height: 150px;
+  position: relative;
+  display: flex;
+}
+
+html[data-game="hangman"] .hangman-controls {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+html[data-game="hangman"] .hangman-setting-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background:
+    linear-gradient(90deg, transparent 28px, rgba(210, 75, 75, 0.34) 28px 29.5px, transparent 29.5px),
+    repeating-linear-gradient(transparent 0 27px, rgba(80, 130, 190, 0.16) 27px 28px),
+    #fbf7ea;
+  color: #1f2b24;
+  border: 2px solid #7a4b2a;
+  border-top: 6px solid #7a4b2a;
+  border-radius: 10px;
+  padding: 10px 14px 12px 38px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+}
+
+html[data-game="hangman"] .hangman-setting-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1.5px solid rgba(185, 28, 28, 0.32);
+  padding-bottom: 4px;
+}
+
+html[data-game="hangman"] .hangman-setting-title {
+  font-family: var(--chalk-display);
+  font-size: 1.15rem;
+  font-weight: 400;
+  color: #1f2b24;
+  margin: 0;
+}
+
+html[data-game="hangman"] .hangman-setting-badge {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #991b1b;
+}
+
+html[data-game="hangman"] .hangman-setting-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #36453c;
+}
+
+html[data-game="hangman"] .hangman-setting-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #9e8d70;
+  font: inherit;
+  font-size: 1.08rem;
+  text-transform: uppercase;
+  background: #ffffff;
+  color: #1f2b24;
+}
+
+html[data-game="hangman"] .hangman-setting-input::placeholder {
+  color: #5b6960;
+  text-transform: none;
+}
+
+html[data-game="hangman"] .hangman-wait-card {
+  background: rgba(28, 50, 40, 0.94);
+  color: #f4f1e8;
+  border: 2px solid #7a4b2a;
+  border-radius: 12px;
+  padding: 12px 16px;
+  text-align: center;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+html[data-game="hangman"] .hangman-setting-card .btn:not(.primary) {
+  background: #fffdf6;
+  color: #1f2b24;
+  border-color: #8f7e62;
+  box-shadow: 0 2px 0 rgba(60, 45, 25, 0.25);
+}
+
+html[data-game="hangman"] .hangman-setting-card .btn.primary {
+  background: #234335;
+  color: #ffd166;
+  border-color: #182e24;
+  box-shadow: 0 2px 0 #12241c;
+}
+
+html[data-game="hangman"] .hangman-setting-btns {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[data-game="hangman"] .hangman-keyboard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  width: 100%;
+}
+
+html[data-game="hangman"] .hangman-kb-row {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  max-width: 500px;
+  justify-content: center;
+}
+
+html[data-game="hangman"] .hangman-key {
+  flex: 1 1 0;
+  min-width: 34px;
+  max-width: 52px;
+  min-height: 42px;
+  height: 42px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(244, 241, 232, 0.42);
+  background: rgba(34, 59, 48, 0.94);
+  font-family: var(--chalk-hand);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #f4f1e8;
+  position: relative;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.34);
+  transition: transform 0.06s, background 0.1s;
+}
+
+html[data-game="hangman"] .hangman-key:hover:not(:disabled) {
+  background: rgba(48, 82, 67, 0.98);
+  border-color: rgba(255, 209, 102, 0.72);
+}
+
+html[data-game="hangman"] .hangman-key:focus-visible {
+  outline: 3px solid #ffd166;
+  outline-offset: 2px;
+  z-index: 2;
+}
+
+html[data-game="hangman"] .hangman-key:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+html[data-game="hangman"] .hangman-key:disabled {
+  background: rgba(23, 41, 33, 0.75);
+  cursor: not-allowed;
+}
+
+html[data-game="hangman"] .hangman-key.found {
+  border-color: var(--key-chalk, #ffd166);
+  background: rgba(36, 65, 52, 0.9);
+}
+
+html[data-game="hangman"] .hangman-key.found span {
+  color: var(--key-chalk, #f4f1e8);
+  opacity: 0.96;
+}
+
+html[data-game="hangman"] .hangman-key.wrong {
+  border-color: rgba(244, 241, 232, 0.2);
+}
+
+html[data-game="hangman"] .hangman-key.wrong span {
+  opacity: 0.62;
+}
+
+html[data-game="hangman"] .hangman-key-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+html[data-game="hangman"] .hangman-solve-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 500px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+html[data-game="hangman"] .hangman-solve-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 4px 10px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(244, 241, 232, 0.42);
+  font: inherit;
+  font-size: 1rem;
+  text-transform: uppercase;
+  background: rgba(20, 37, 30, 0.96);
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .hangman-solve-input::placeholder {
+  color: rgba(244, 241, 232, 0.72);
+}
+
+html[data-game="hangman"] .hangman-solve-hint {
+  font-size: 0.82rem;
+  color: #c6d6cd;
+  text-align: center;
+}
+
+html[data-game="hangman"] .hangman-reveal-banner {
+  background: rgba(28, 50, 40, 0.96);
+  border: 2px solid #7a4b2a;
+  border-radius: 12px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #f4f1e8;
+}
+
+html[data-game="hangman"] .hangman-reveal-text {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+html[data-game="hangman"] .hangman-error {
+  color: #b91c1c;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+/* ---- coach marks (inside chalkboard area, never covering the keyboard) ---- */
+html[data-game="hangman"] .hangman-coach {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%) rotate(-0.6deg);
+  z-index: 6;
+  width: min(90%, 340px);
+  padding: 10px 12px 9px;
+  background:
+    repeating-linear-gradient(transparent 0 23px, rgba(80, 130, 190, 0.14) 23px 24px),
+    #fbf7ea;
+  color: #1f2b24;
+  border: 2px solid #7a4b2a;
+  border-radius: 10px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  font-family: var(--chalk-hand);
+  font-size: 1.05rem;
+  line-height: 1.24;
+}
+
+html[data-game="hangman"] .hangman-coach-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.95rem;
+}
+
+html[data-game="hangman"] .hangman-coach-row span {
+  flex: 1;
+  color: #46544b;
+  font-weight: 700;
+}
+
+html[data-game="hangman"] .hangman-coach-row button {
+  min-height: 36px;
+  min-width: 60px;
+  padding: 4px 12px;
+  font: inherit;
+  font-weight: 700;
+  border: 1.5px solid #8f7e62;
+  border-radius: 8px;
+  background: #fffdf6;
+  color: #1f2b24;
+}
+
+html[data-game="hangman"] .hangman-coach-row button.primary {
+  background: #234335;
+  color: #ffd166;
+  border-color: #182e24;
+}
+
+html[data-game="hangman"] .hangman-help {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(244, 241, 232, 0.52);
+  background: rgba(28, 50, 40, 0.92);
+  font-family: var(--chalk-display);
+  font-size: 1.15rem;
+  color: #ffd166;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-game="hangman"] .hangman-help:hover {
+  background: rgba(40, 70, 56, 0.96);
+  border-color: #ffd166;
+}
+
+/* ---- results class report ---- */
+html[data-game="hangman"] .hangman-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+
+html[data-game="hangman"] .hangman-mini {
+  max-width: 100%;
+  height: auto;
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+html[data-game="hangman"] .hangman-report {
+  width: 100%;
+  background: rgba(255, 253, 246, 0.92);
+  border: 1.5px solid #8f7e62;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #1f2b24;
+}
+
+html[data-game="hangman"] .hangman-report-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  margin-bottom: 4px;
+  border-bottom: 1.5px solid rgba(185, 28, 28, 0.32);
+}
+
+html[data-game="hangman"] .hangman-report-title {
+  font-family: var(--chalk-display);
+  font-size: 1.1rem;
+  color: #1f2b24;
+}
+
+html[data-game="hangman"] .hangman-report-meta {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #46544b;
+}
+
+html[data-game="hangman"] .hangman-report-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-game="hangman"] .hangman-report-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #46544b;
+  text-align: right;
+  padding: 4px 4px;
+}
+
+html[data-game="hangman"] .hangman-report-table th:first-child,
+html[data-game="hangman"] .hangman-report-table td:first-child {
+  text-align: left;
+}
+
+html[data-game="hangman"] .hangman-report-table td {
+  padding: 5px 4px;
+  border-top: 1px dashed rgba(122, 75, 42, 0.25);
+  text-align: right;
+  color: #1f2b24;
+  font-size: 1rem;
+}
+
+html[data-game="hangman"] .hangman-report-table tr.winner td {
+  background: rgba(255, 209, 102, 0.28);
+  font-weight: 700;
+}
+
+html[data-game="hangman"] .hangman-report-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+}
+
+html[data-game="hangman"] .hangman-report-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid #1f2b24;
+  flex: none;
+}
+
+html[data-game="hangman"] .hangman-report-score {
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  html[data-game="hangman"] .strip {
+    gap: 5px;
+    padding: 3px 6px 4px;
+  }
+  html[data-game="hangman"] .strip .chip {
+    min-height: 26px;
+    padding: 2px 7px;
+    font-size: 0.88rem;
+  }
+  html[data-game="hangman"] .hangman-hud {
+    font-size: 0.9rem;
+    padding: 1px 4px 3px;
+  }
+  html[data-game="hangman"] .hangman-solve-hint {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  html[data-game="hangman"] .hangman-wrap {
+    padding: 2px 6px 4px;
+  }
+  html[data-game="hangman"] .hangman-hud {
+    font-size: 0.88rem;
+    padding: 1px 4px 2px;
+    min-height: 20px;
+  }
+  html[data-game="hangman"] .hangman-main {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 8px;
+  }
+  html[data-game="hangman"] .hangman-canvas-area {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+  html[data-game="hangman"] .hangman-controls {
+    flex: 0 0 clamp(332px, 47%, 410px);
+    justify-content: center;
+    overflow-y: auto;
+  }
+  html[data-game="hangman"] .hangman-solve-box {
+    gap: 5px;
+  }
+  html[data-game="hangman"] .hangman-solve-input {
+    min-height: 36px;
+    font-size: 0.95rem;
+  }
+  html[data-game="hangman"] .hangman-solve-hint {
+    display: none;
+  }
+}
