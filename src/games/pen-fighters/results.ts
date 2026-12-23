@@ -3,7 +3,7 @@ import { penColor } from '../../paper/pen';
 import type { ResultsCtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import type { PFView } from './engine';
-import { drawBadge, drawObstacle, drawPenBody, drawShadow, penType } from './pens';
+import { badgeLabel, drawBadge, drawObstacle, drawPenBody, drawShadow, penType } from './pens';
 import { burstImpacts, burstWord, drawBursts, drawFall, exitMotion, posesAt, type FxEnv } from './playback';
 import { FALL_MS, buildTimeline } from './replay';
 import { sounds } from './sounds';
@@ -122,7 +122,7 @@ function replayBlock(rc: ResultsCtx<PFView>): HTMLElement {
       g.rotate(p.a);
       drawPenBody(g, seat, env.px);
       g.restore();
-      drawBadge(g, seat, rc.players[seat]?.name ?? '?');
+      drawBadge(g, seat, badgeLabel(rc.players, seat));
       g.restore();
     });
     drawBursts(env, v, bursts, tl, wall);

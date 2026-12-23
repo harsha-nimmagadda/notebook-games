@@ -320,3 +320,10 @@ export function drawObstacle(g: CanvasRenderingContext2D, o: Obstacle, sh: { x: 
   box(0, 0, r);
   g.stroke();
 }
+
+/** Badge text for a seat: the player's initial, or the seat number when several players share that initial. */
+export function badgeLabel(players: readonly { name: string }[], seat: number): string {
+  const first = (n: string | undefined) => (n?.trim().charAt(0) || '?').toUpperCase();
+  const mine = first(players[seat]?.name);
+  return players.filter((p) => first(p.name) === mine).length > 1 ? String(seat + 1) : mine;
+}

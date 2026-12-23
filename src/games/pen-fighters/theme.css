@@ -361,6 +361,7 @@ html[data-game="pen-fighters"] .pf-replay canvas {
     display: grid;
     grid-template-columns: 168px minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
+    align-items: stretch; /* .screen centres its children, which collapses the play area to 0 px in a grid */
   }
 
   html[data-game="pen-fighters"] .match .mbar {

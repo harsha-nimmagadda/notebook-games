@@ -6,7 +6,7 @@ import { PaperCanvas } from '../../paper/canvas';
 import { penColor } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
-import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
+import { badgeLabel, drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
 import { chipCss } from './chips';
 import { addCoach } from './coach';
 import { aimFromDrag, drawAim, type Aim } from './aim';
@@ -153,7 +153,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     }
     drawPenBody(g, seat, curScale * dpr());
     g.restore();
-    upright(g, x, y, () => drawBadge(g, seat, ctx.players[seat]?.name ?? '?'));
+    upright(g, x, y, () => drawBadge(g, seat, badgeLabel(ctx.players, seat)));
   };
 
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
