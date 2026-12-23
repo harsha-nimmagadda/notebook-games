@@ -1,5 +1,6 @@
 import { clear, h } from '../../ui/dom';
 import type { GameUI, Seat, UICtx } from '../types';
+import { createCoach } from './coach';
 import { CATEGORY_LABELS, type CategoryId } from './dictionary';
 import { MAX_ANSWER_LEN, type NPATAction, type NPATSettings, type NPATView } from './engine';
 import { penColor } from './inks';
@@ -62,7 +63,8 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
   const clip = h('div', { class: 'npat-clip' });
   clip.innerHTML = CLIP;
   const desk = h('div', { class: 'npat-desk' }, h('div', { class: 'npat-board' }, clip, container));
-  ctx.mount.replaceChildren(desk);
+  const coach = createCoach();
+  ctx.mount.replaceChildren(desk, coach.el);
 
   const mySeat = (): Seat => viewer ?? ctx.localSeats[0] ?? 0;
   const playerName = (s: Seat) => ctx.players[s]?.name ?? `Player ${s + 1}`;
@@ -210,6 +212,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
         v.phase !== 'writing' && v.stopper !== null
           ? h('div', { class: 'npat-stopped-by', text: `STOP: ${playerName(v.stopper)}` })
           : null,
+        coach.help,
       ),
       h('div', { class: 'npat-progress-bar-bg' }, fillEl),
     ];
@@ -448,6 +451,7 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     vv?.removeEventListener('scroll', fitViewport);
     setTyping(false);
     desk.remove();
+    coach.el.remove();
   };
 
   return { update, destroy };
