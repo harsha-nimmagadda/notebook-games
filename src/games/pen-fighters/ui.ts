@@ -4,38 +4,31 @@
  */
 import { PaperCanvas } from '../../paper/canvas';
 import {
-  PENCIL,
   penColor,
-  penDot,
-  penSoft,
   penText,
 } from '../../paper/pen';
 import type { GameUI, Seat, UICtx } from '../types';
 import { deskLayout, paintDesk, screenVec } from './desk';
 import { drawBadge, drawObstacle, drawPenBody, drawShadow } from './pens';
+import { aimFromDrag, drawAim, type Aim } from './aim';
 import type { PFAction, PFSettings, PFView } from './engine';
 import {
-  MIN_POWER,
   PEN_HALF_LEN,
   PEN_RADIUS,
   clamp,
-  wrapAngle,
   type Keyframe,
 } from './physics';
-
-const MAX_DRAG_WORLD = 110;
-const CANCEL_DRAG_PX = 8;
 
 interface DragState {
   pointerId: number;
   hit: number;
   gx: number;
   gy: number;
-  px: number;
-  py: number;
-  angle: number;
-  power: number;
-  valid: boolean;
+  /** Touch-down point in canvas px. */
+  sx: number;
+  sy: number;
+  aim: Aim;
+  armed: boolean;
 }
 
 export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
@@ -153,74 +146,6 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     upright(g, x, y, () => drawBadge(g, seat, ctx.players[seat]?.name ?? '?'));
   };
 
-  const drawAimPreview = (g: CanvasRenderingContext2D, d: DragState, seat: Seat) => {
-    const ink = penColor(seat);
-    const soft = penSoft(seat);
-
-    // Contact point ring on pen
-    g.save();
-    g.fillStyle = soft;
-    g.strokeStyle = ink;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.arc(d.gx, d.gy, 6.5, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-
-    // Pullback slingshot line (clamped visually)
-    const pullLen = Math.hypot(d.px - d.gx, d.py - d.gy);
-    const visPull = Math.min(pullLen, MAX_DRAG_WORLD);
-    const pullAngle = Math.atan2(d.py - d.gy, d.px - d.gx);
-    const ex = d.gx + Math.cos(pullAngle) * visPull;
-    const ey = d.gy + Math.sin(pullAngle) * visPull;
-
-    g.setLineDash([4, 4]);
-    g.strokeStyle = 'rgba(59,59,59,0.45)';
-    g.lineWidth = 1.6;
-    g.beginPath();
-    g.moveTo(d.gx, d.gy);
-    g.lineTo(ex, ey);
-    g.stroke();
-    g.setLineDash([]);
-    penDot(g, ex, ey, 3.5, PENCIL);
-
-    if (!d.valid) {
-      g.restore();
-      return;
-    }
-
-    // Forward direction & power arrow (no outcome prediction!)
-    const arrowLen = 22 + d.power * 86;
-    const ax = d.gx + Math.cos(d.angle) * arrowLen;
-    const ay = d.gy + Math.sin(d.angle) * arrowLen;
-
-    g.strokeStyle = ink;
-    g.lineWidth = 3;
-    g.lineCap = 'round';
-    g.beginPath();
-    g.moveTo(d.gx, d.gy);
-    g.lineTo(ax, ay);
-    g.stroke();
-
-    // Arrowhead
-    const head = 10;
-    g.fillStyle = ink;
-    g.beginPath();
-    g.moveTo(ax, ay);
-    g.lineTo(ax - Math.cos(d.angle - 0.45) * head, ay - Math.sin(d.angle - 0.45) * head);
-    g.lineTo(ax - Math.cos(d.angle + 0.45) * head, ay - Math.sin(d.angle + 0.45) * head);
-    g.closePath();
-    g.fill();
-
-    // Power percentage readout
-    const pct = Math.round(d.power * 100);
-    const spinHint = Math.abs(d.hit) > 0.25 ? ' · spin' : '';
-    upright(g, ax + Math.cos(d.angle) * 22, ay + Math.sin(d.angle) * 22, () =>
-      penText(g, `${pct}%${spinHint}`, 0, 0, { size: 12 / Math.max(0.6, curScale), color: ink, seed: 99 }),
-    );
-    g.restore();
-  };
-
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
     const v = view;
     if (!v) return;
@@ -318,7 +243,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     }
 
     if (drag && canAct && viewer !== null) {
-      drawAimPreview(g, drag, viewer);
+      const pen = v.pens[viewer]!;
+      drawAim(g, { ...drag, pen, ink: penColor(viewer), scale }, (x, y, fn) => upright(g, x, y, fn));
     }
 
     g.restore();
@@ -355,21 +281,9 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const gx = p.x + ux * proj;
     const gy = p.y + uy * proj;
     const dist = Math.hypot(wx - gx, wy - gy);
-    const maxDist = Math.max(PEN_RADIUS + 14, 32 / Math.max(0.4, scale));
+    const maxDist = Math.max(PEN_RADIUS + 14, 38 / scale);
     if (dist > maxDist) return null;
     return { hit: proj / PEN_HALF_LEN, gx, gy };
-  };
-
-  const updateDragAim = (d: DragState, wx: number, wy: number, scale: number) => {
-    d.px = wx;
-    d.py = wy;
-    const dx = d.gx - wx;
-    const dy = d.gy - wy;
-    const worldDist = Math.hypot(dx, dy);
-    const pxDist = worldDist * scale;
-    d.valid = pxDist >= CANCEL_DRAG_PX;
-    d.angle = wrapAngle(Math.atan2(dy, dx));
-    d.power = clamp(worldDist / MAX_DRAG_WORLD, MIN_POWER, 1);
   };
 
   const onDown = (e: PointerEvent) => {
@@ -385,11 +299,10 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       hit: grab.hit,
       gx: grab.gx,
       gy: grab.gy,
-      px: w.x,
-      py: w.y,
-      angle: 0,
-      power: MIN_POWER,
-      valid: false,
+      sx: pt.x,
+      sy: pt.y,
+      aim: aimFromDrag(0, 0, w.scale, rotated),
+      armed: false,
     };
     try {
       pc.canvas.setPointerCapture(e.pointerId);
@@ -404,7 +317,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const pt = pc.point(e);
     const w = toWorld(pt.x, pt.y, view);
     if (drag && e.pointerId === drag.pointerId) {
-      updateDragAim(drag, w.x, w.y, w.scale);
+      drag.aim = aimFromDrag(pt.x - drag.sx, pt.y - drag.sy, w.scale, rotated);
+      drag.armed ||= drag.aim.valid;
       pc.redraw();
       return;
     }
@@ -422,8 +336,8 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
     const d = drag;
     drag = null;
     pc.canvas.style.cursor = 'default';
-    if (commit && d.valid && canAct && view && !view.replaying) {
-      ctx.act({ hit: d.hit, angle: d.angle, power: d.power });
+    if (commit && d.aim.valid && canAct && view && !view.replaying) {
+      ctx.act({ hit: d.hit, angle: d.aim.angle, power: d.aim.power });
     }
     pc.redraw();
   };
@@ -435,6 +349,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
   pc.canvas.addEventListener('pointermove', onMove);
   pc.canvas.addEventListener('pointerup', onUp);
   pc.canvas.addEventListener('pointercancel', onCancel);
+  pc.canvas.addEventListener('lostpointercapture', onCancel);
 
   return {
     update(v, who, act) {
@@ -482,6 +397,7 @@ export function createUI(ctx: UICtx<PFAction, PFSettings>): GameUI<PFView> {
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerup', onUp);
       pc.canvas.removeEventListener('pointercancel', onCancel);
+      pc.canvas.removeEventListener('lostpointercapture', onCancel);
       pc.destroy();
       wrap.remove();
     },
