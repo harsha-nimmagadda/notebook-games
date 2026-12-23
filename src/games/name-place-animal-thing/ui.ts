@@ -3,7 +3,7 @@ import type { GameUI, Seat, UICtx } from '../types';
 import { CATEGORY_LABELS, type CategoryId } from './dictionary';
 import { MAX_ANSWER_LEN, type NPATAction, type NPATSettings, type NPATView } from './engine';
 import { penColor } from './inks';
-import { renderReview } from './review';
+import { renderReview, type Review } from './review';
 import { sounds } from './sounds';
 
 const CLIP = `<svg viewBox="0 0 160 46" width="160" height="46" aria-hidden="true">
@@ -50,7 +50,10 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
   let pillEl: HTMLElement | null = null;
   let fillEl: HTMLElement | null = null;
   let stopBtn: HTMLButtonElement | null = null;
-  /** Layout key of the last writing render. While it is unchanged, updates patch the DOM in place instead of
+  let review: Review | null = null;
+  let lastSheet = '';
+  const written = new Map<string, string>();
+  /** Layout key of the last render. While it is unchanged, updates patch the DOM in place instead of
    *  rebuilding it: removing a focused input closes the phone keyboard (and focus() cannot reopen it). */
   let lastLayoutKey: string | null = null;
 
@@ -334,21 +337,42 @@ export function createUI(ctx: UICtx<NPATAction, NPATSettings>): GameUI<NPATView>
     updateTimers();
   };
 
+  /** Everything that changes the structure of the sheet; anything else is patched into the existing DOM. */
+  const layoutKey = (v: NPATView, me: Seat): string => {
+    if (v.phase === 'writing') return ['w', v.roundSeq, me, v.submitted[me] ? 1 : 0, v.categories.join()].join('|');
+    const ch = v.activeChallenge;
+    const iCanVote = ch !== null && ch.targetSeat !== me && !ch.votedSeats.includes(me) && canAct;
+    return [v.phase, v.roundSeq, me, ch?.challengeSeq ?? '', iCanVote, JSON.stringify(v.decisions)].join('|');
+  };
+
   const render = () => {
     if (destroyed || !view) return;
-    const freshRound = view.phase === 'writing' && view.roundSeq !== revealedRound;
     const v = view;
     const me = mySeat();
-    const key = v.phase === 'writing' ? ['w', v.roundSeq, me, v.submitted[me] ? 1 : 0, v.categories.join()].join('|') : null;
-    if (key !== null && key === lastLayoutKey) {
-      patchWriting(v);
+    const key = layoutKey(v, me);
+    if (key === lastLayoutKey) {
+      if (v.phase === 'writing') patchWriting(v);
+      else {
+        review?.patch(v, canAct);
+        updateTimers();
+      }
       return;
     }
+    const freshRound = v.phase === 'writing' && v.roundSeq !== revealedRound;
+    const sheet = `${v.phase}|${v.roundSeq}`;
     lastLayoutKey = key;
     stopBtn = null;
-    const body = v.phase === 'writing' ? writing(v) : renderReview({ ctx, v, me, canAct });
+    review = null;
+    let body: HTMLElement[];
+    if (v.phase === 'writing') body = writing(v);
+    else {
+      review = renderReview({ ctx, v, me, canAct, written, reducedMotion: reducedMotion() });
+      body = review.nodes;
+    }
     clear(container);
     container.append(...header(v), ...body);
+    if (sheet !== lastSheet) desk.scrollTop = 0;
+    lastSheet = sheet;
     if (!inputs().includes(document.activeElement as HTMLInputElement)) setTyping(false);
     if (v.phase === 'writing') patchWriting(v);
     else updateTimers();
