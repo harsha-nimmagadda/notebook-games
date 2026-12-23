@@ -8,6 +8,7 @@ import { button } from '../../ui/widgets';
 import type { GameUI, Seat, UICtx } from '../types';
 import {
   INK,
+  MONO,
   STENCIL,
   boardAt,
   cellName,
@@ -42,6 +43,16 @@ type Role = 'mine' | 'target';
 interface Slot {
   role: Role;
   b: Board;
+  thumb?: boolean;
+}
+
+interface Aim {
+  pointer: number;
+  x: number;
+  y: number;
+  touch: boolean;
+  /** Cell under the finger; null once it slides off the board (release then cancels). */
+  at: { row: number; col: number } | null;
 }
 
 interface Drag {
@@ -79,6 +90,11 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   let selected: number | null = null;
   let drag: Drag | null = null;
   let note = '';
+  let aim: Aim | null = null;
+  /** Mouse hover cell on the target board. */
+  let hover: { row: number; col: number } | null = null;
+  /** Phone layout has room for the live thumbnail of the other board. */
+  let thumbShown = false;
 
   const name = (seat: Seat): string => ctx.players[seat]?.name ?? 'Opponent';
   const editable = (): boolean => !!view && view.phase === 'placement' && canAct && !!view.myFleet && !view.myFleet.ready;
@@ -112,10 +128,18 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
         { role: 'target', b: boardAt(x + s + 10 + SIDE, y, s, n) },
       ];
     }
-    return one(focus);
+    // Phone: one large board, with a live thumbnail of the other underneath when it fits.
+    const full = Math.floor(Math.min(w - SIDE - 10, ht - TOP - 4));
+    const s = Math.max(100, Math.min(full, Math.max(Math.min(300, full), ht - TOP - 92)));
+    const y = TOP;
+    const big: Slot = { role: focus, b: boardAt((w - s + SIDE) / 2, y, s, n) };
+    const t = Math.floor(Math.min(130, ht - y - s - 28));
+    if (t < 50) return [{ ...big, b: boardAt(big.b.x, TOP + Math.max(0, (ht - TOP - s) / 2 - 2), s, n) }];
+    const other: Role = focus === 'mine' ? 'target' : 'mine';
+    return [big, { role: other, b: boardAt((w - t) / 2, y + s + 22, t, n), thumb: true }];
   };
 
-  const slot = (role: Role): Board | null => slots(pc.w, pc.h).find((s) => s.role === role)?.b ?? null;
+  const slot = (role: Role): Board | null => slots(pc.w, pc.h).find((s) => s.role === role && !s.thumb)?.b ?? null;
 
   const cellAt = (b: Board, x: number, y: number): { row: number; col: number } | null => {
     const col = Math.floor((x - b.x) / b.cell);
@@ -221,24 +245,118 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
     for (const s of slots(w, ht)) {
       if (s.role === 'mine') paintBlueprint(g, s.b);
       else paintSea(g, s.b);
-      paintLabels(g, s.b);
+      if (!s.thumb) paintLabels(g, s.b);
+      else {
+        g.save();
+        g.font = `600 10px ${MONO}`;
+        g.fillStyle = INK.label;
+        g.textAlign = 'center';
+        g.fillText(s.role === 'mine' ? 'YOUR FLEET · TAP' : 'ENEMY · TAP', s.b.x + s.b.s / 2, s.b.y - 7);
+        g.restore();
+      }
     }
+  };
+
+  const centre = (b: Board, at: { row: number; col: number }) => ({ x: b.x + (at.col + 0.5) * b.cell, y: b.y + (at.row + 0.5) * b.cell });
+
+  const fired = (at: { row: number; col: number }): boolean =>
+    !!opponent()?.shotsReceived.some((s) => s.row === at.row && s.col === at.col);
+
+  /** Crosshair across the row and column of a cell. */
+  const crosshair = (g: CanvasRenderingContext2D, b: Board, at: { row: number; col: number }, color: string) => {
+    const c = centre(b, at);
+    g.save();
+    g.fillStyle = 'rgba(124,245,200,0.13)';
+    g.fillRect(b.x, c.y - b.cell / 2, b.s, b.cell);
+    g.fillRect(c.x - b.cell / 2, b.y, b.cell, b.s);
+    g.strokeStyle = color;
+    g.lineWidth = 2;
+    g.strokeRect(c.x - b.cell / 2, c.y - b.cell / 2, b.cell, b.cell);
+    g.beginPath();
+    g.moveTo(b.x, c.y);
+    g.lineTo(c.x - b.cell / 2, c.y);
+    g.moveTo(c.x + b.cell / 2, c.y);
+    g.lineTo(b.x + b.s, c.y);
+    g.moveTo(c.x, b.y);
+    g.lineTo(c.x, c.y - b.cell / 2);
+    g.moveTo(c.x, c.y + b.cell / 2);
+    g.lineTo(c.x, b.y + b.s);
+    g.stroke();
+    g.restore();
+  };
+
+  /** Magnified 3x3 view of the aimed cell, floating clear of the finger. */
+  const loupe = (g: CanvasRenderingContext2D, w: number, b: Board, a: Aim) => {
+    if (!a.at) return;
+    const r = 52;
+    let x = Math.max(r + 4, Math.min(w - r - 4, a.x));
+    let y = a.y - r - 44;
+    if (y < r + 4) {
+      y = Math.max(r + 4, a.y);
+      x = a.x > w / 2 ? a.x - r - 44 : a.x + r + 44;
+    }
+    const taken = fired(a.at);
+    const zoom = (r * 2) / (b.cell * 2.6);
+    const c = centre(b, a.at);
+    g.save();
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = INK.sea;
+    g.fill();
+    g.save();
+    g.clip();
+    g.translate(x, y);
+    g.scale(zoom, zoom);
+    g.translate(-c.x, -c.y);
+    g.strokeStyle = 'rgba(93,160,190,0.6)';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = 0; i <= b.n; i++) {
+      g.moveTo(b.x, b.y + i * b.cell);
+      g.lineTo(b.x + b.s, b.y + i * b.cell);
+      g.moveTo(b.x + i * b.cell, b.y);
+      g.lineTo(b.x + i * b.cell, b.y + b.s);
+    }
+    g.stroke();
+    drawTarget(g, b);
+    crosshair(g, b, a.at, taken ? INK.bad : INK.sonar);
+    g.restore();
+    g.strokeStyle = taken ? INK.bad : INK.sonar;
+    g.lineWidth = 3;
+    g.stroke();
+    const label = taken ? `${cellName(a.at.row, a.at.col)} FIRED` : cellName(a.at.row, a.at.col);
+    g.font = `600 15px ${MONO}`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    const lw = g.measureText(label).width + 16;
+    g.fillStyle = '#04131f';
+    g.fillRect(x - lw / 2, y + r - 13, lw, 22);
+    g.fillStyle = taken ? INK.bad : INK.line;
+    g.fillText(label, x, y + r - 2);
+    g.restore();
   };
 
   const draw = (g: CanvasRenderingContext2D, w: number, ht: number) => {
     const v = view;
     if (!v) return;
-    for (const s of slots(w, ht)) {
+    const list = slots(w, ht);
+    thumbShown = list.some((s) => s.thumb);
+    for (const s of list) {
       if (v.phase === 'placement') drawPlacement(g, s.b);
       else if (s.role === 'mine') {
-        title(g, s.b, 'YOUR FLEET');
+        if (!s.thumb) title(g, s.b, 'YOUR FLEET');
         drawMine(g, s.b);
       } else {
         const opp = opponent();
-        title(g, s.b, opp ? `ENEMY: ${name(opp.seat)}` : 'ENEMY WATERS');
+        if (!s.thumb) title(g, s.b, opp ? `ENEMY: ${name(opp.seat)}` : 'ENEMY WATERS');
         drawTarget(g, s.b);
       }
     }
+    const tb = slot('target');
+    if (v.phase !== 'battle' || !canAct || !tb) return;
+    const at = aim ? aim.at : hover;
+    if (at) crosshair(g, tb, at, fired(at) ? INK.bad : INK.sonar);
+    if (aim?.touch) loupe(g, w, tb, aim);
   };
 
   const pc = new PaperCanvas(boardBox, draw, drawStatic);
@@ -256,13 +374,18 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       if (v.myFleet?.ready) return 'Fleet deployed. Waiting for the others';
       return note || 'Drag to move · tap to rotate';
     }
+    if (aim) {
+      if (!aim.at) return 'Release to hold fire';
+      return fired(aim.at) ? `${cellName(aim.at.row, aim.at.col)}: already fired` : `Release to fire at ${cellName(aim.at.row, aim.at.col)}`;
+    }
+    const salvo = v.salvo && canAct ? ` · ${v.shotsRemaining} shot${v.shotsRemaining === 1 ? '' : 's'} left` : '';
     const fb = v.lastFeedback;
-    if (!fb) return canAct ? 'Pick a target in enemy waters' : 'Stand by';
+    if (!fb) return (canAct ? 'Aim: hold on enemy waters' : 'Stand by') + salvo;
     const who = fb.shooter === viewer ? 'You' : name(fb.shooter);
     const at = cellName(fb.row, fb.col);
     const whose = fb.target === viewer ? 'your' : `${name(fb.target)}'s`;
-    if (fb.sunkShipName) return `${who} sank ${whose} ${fb.sunkShipName} at ${at}`;
-    return `${who} ${fb.hit ? 'hit' : 'missed'} ${whose} waters at ${at}`;
+    if (fb.sunkShipName) return `${who} sank ${whose} ${fb.sunkShipName} at ${at}${salvo}`;
+    return `${who} ${fb.hit ? 'hit' : 'missed'} ${whose} waters at ${at}${salvo}`;
   };
 
   const sync = () => {
@@ -291,23 +414,48 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       ready.disabled = !editable() || !draftFleet || !validateFleet(draftFleet, v.gridSize, v.allowTouch);
       actions.append(random, ready);
     } else {
-      if (!(pc.w >= 540 && pc.w > pc.h * 1.25)) {
-        actions.append(button(focus === 'target' ? 'Show my fleet' : 'Show target', () => {
-          focus = focus === 'target' ? 'mine' : 'target';
-          sync();
-        }));
+      // Without room for the thumbnail a button swaps boards.
+      const wide = pc.w >= 540 && pc.w > pc.h * 1.25;
+      if (!wide && !thumbShown) {
+        actions.append(button(focus === 'target' ? 'Show my fleet' : 'Show target', () => swap()));
       }
       if (v.opponents.length > 1) {
         for (const opp of v.opponents) {
-          tabs.append(button(name(opp.seat), () => {
-            activeOpponentSeat = opp.seat;
-            focus = 'target';
-            sync();
-          }, opp.seat === activeOpponentSeat ? 'primary' : ''));
+          if (opp.seat === lastSeat) continue;
+          const total = getFleetSpec(v.gridSize).length;
+          const tab = h(
+            'button',
+            {
+              class: `bs-tab${opp.seat === activeOpponentSeat ? ' on' : ''}${opp.eliminated ? ' out' : ''}`,
+              attrs: {
+                type: 'button',
+                'aria-pressed': String(opp.seat === activeOpponentSeat),
+                'aria-label': `Target ${name(opp.seat)}, ${opp.eliminated ? 'eliminated' : `${opp.shipsAfloat} ships afloat`}`,
+              },
+              on: {
+                click: () => {
+                  if (aim) return;
+                  activeOpponentSeat = opp.seat;
+                  focus = 'target';
+                  sync();
+                },
+              },
+            },
+            h('span', { class: 'bs-tab-name', text: name(opp.seat) }),
+            h('span', { class: 'bs-tab-pips', text: '\u25AE'.repeat(opp.shipsAfloat) + '\u25AF'.repeat(total - opp.shipsAfloat) }),
+          );
+          tabs.append(tab);
         }
       }
     }
     pc.invalidateStatic();
+  };
+
+  const swap = () => {
+    if (aim || drag) return;
+    focus = focus === 'target' ? 'mine' : 'target';
+    hover = null;
+    sync();
   };
 
   // ---- input ----
@@ -329,7 +477,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
 
   const onDown = (e: PointerEvent) => {
     const v = view;
-    if (!v || drag) return;
+    if (!v || drag || aim) return;
     const p = pc.point(e);
     if (v.phase === 'placement') {
       const b = slot('mine');
@@ -356,13 +504,19 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       pc.redraw();
       return;
     }
+    const thumb = slots(pc.w, pc.h).find((s) => s.thumb);
+    if (thumb && cellAt(thumb.b, p.x, p.y)) {
+      swap();
+      return;
+    }
     const b = slot('target');
     const at = b && cellAt(b, p.x, p.y);
     const opp = opponent();
     if (v.phase !== 'battle' || !canAct || v.turn !== viewer || !at || !opp || opp.eliminated) return;
-    if (!opp.shotsReceived.some((s) => s.row === at.row && s.col === at.col)) {
-      ctx.act({ type: 'shoot', target: opp.seat, row: at.row, col: at.col });
-    }
+    aim = { pointer: e.pointerId, x: p.x, y: p.y, touch: e.pointerType !== 'mouse', at };
+    capture(e.pointerId);
+    msg.textContent = message();
+    pc.redraw();
   };
 
   const capture = (id: number) => {
@@ -374,6 +528,26 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   };
 
   const onMove = (e: PointerEvent) => {
+    if (aim && e.pointerId === aim.pointer) {
+      const p = pc.point(e);
+      const tb = slot('target');
+      aim.x = p.x;
+      aim.y = p.y;
+      aim.at = tb ? cellAt(tb, p.x, p.y) : null;
+      msg.textContent = message();
+      pc.redraw();
+      return;
+    }
+    if (!drag && e.pointerType === 'mouse') {
+      const p = pc.point(e);
+      const tb = slot('target');
+      const at = tb && canAct && view?.phase === 'battle' ? cellAt(tb, p.x, p.y) : null;
+      if (at?.row !== hover?.row || at?.col !== hover?.col) {
+        hover = at;
+        pc.redraw();
+      }
+      return;
+    }
     if (!drag || e.pointerId !== drag.pointer) return;
     const p = pc.point(e);
     drag.x = p.x;
@@ -383,6 +557,19 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   };
 
   const onUp = (e: PointerEvent) => {
+    if (aim && e.pointerId === aim.pointer) {
+      onMove(e);
+      const at = aim.at;
+      aim = null;
+      const opp = opponent();
+      msg.textContent = message();
+      pc.redraw();
+      if (at && opp && !opp.eliminated && canAct && !fired(at)) {
+        hover = null;
+        ctx.act({ type: 'shoot', target: opp.seat, row: at.row, col: at.col });
+      }
+      return;
+    }
     const d = drag;
     if (!d || e.pointerId !== d.pointer) return;
     onMove(e);
@@ -404,6 +591,9 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
 
   const onCancel = () => {
     drag = null;
+    aim = null;
+    hover = null;
+    msg.textContent = message();
     pc.redraw();
   };
 
@@ -420,6 +610,13 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
   pc.canvas.addEventListener('pointermove', onMove);
   pc.canvas.addEventListener('pointerup', onUp);
   pc.canvas.addEventListener('pointercancel', onCancel);
+  const onLeave = () => {
+    if (hover) {
+      hover = null;
+      pc.redraw();
+    }
+  };
+  pc.canvas.addEventListener('pointerleave', onLeave);
   window.addEventListener('keydown', onKey);
 
   return {
@@ -432,6 +629,10 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
         draftFleet = null;
         draftOwner = null;
         note = '';
+      }
+      if (!act || viewer !== who) {
+        aim = null;
+        hover = null;
       }
       const becameMine = act && v.phase === 'battle' && (!canAct || viewer !== who);
       view = v;
@@ -461,6 +662,7 @@ export function createUI(ctx: UICtx<BSAction, BSSettings>): GameUI<BSView> {
       pc.canvas.removeEventListener('pointermove', onMove);
       pc.canvas.removeEventListener('pointerup', onUp);
       pc.canvas.removeEventListener('pointercancel', onCancel);
+      pc.canvas.removeEventListener('pointerleave', onLeave);
       window.removeEventListener('keydown', onKey);
       pc.destroy();
       root.remove();

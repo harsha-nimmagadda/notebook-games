@@ -168,3 +168,22 @@ html[data-game="battleship"] .bs-actions .btn { flex: 1; max-width: 200px; min-h
   html[data-game="battleship"] .bs-actions { flex-direction: column; justify-content: flex-end; }
   html[data-game="battleship"] .bs-actions .btn { flex: none; }
 }
+html[data-game="battleship"] .bs-tab {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 3px 3px 0 0;
+  background: var(--panel);
+  color: var(--text);
+  font: 500 12px var(--bs-mono);
+}
+html[data-game="battleship"] .bs-tab.on { border-color: var(--accent); background: var(--panel-2); box-shadow: inset 0 -3px 0 var(--accent); }
+html[data-game="battleship"] .bs-tab.out { color: #8aa3bf; }
+html[data-game="battleship"] .bs-tab.out .bs-tab-name { text-decoration: line-through; }
+html[data-game="battleship"] .bs-tab-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[data-game="battleship"] .bs-tab-pips { font-size: 9px; letter-spacing: 1px; color: var(--accent); }
