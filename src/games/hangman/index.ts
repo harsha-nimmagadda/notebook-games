@@ -1,3 +1,5 @@
+import '@fontsource/fredericka-the-great/400.css';
+import '@fontsource/gochi-hand/400.css';
 import { svgPenLine } from '../../paper/pen';
 import { h } from '../../ui/dom';
 import { segmented } from '../../ui/widgets';
