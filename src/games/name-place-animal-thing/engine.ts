@@ -824,19 +824,13 @@ export function summary(v: NPATView): ViewSummary {
   if (v.phase === 'gameover') {
     const maxScore = Math.max(...v.scores);
     const winners = v.scores.flatMap((sc, i) => (sc === maxScore ? [i] : []));
-    const ranked = v.scores
-      .map((sc, i) => ({ sc, i }))
-      .sort((a, b) => b.sc - a.sc)
-      .map((p) => `P${p.i}: ${p.sc}`)
-      .join(' · ');
-
     return {
       toAct: [],
       scores: v.scores,
       status: 'Game over',
       outcome: {
         winners: winners.length === v.n ? [] : winners,
-        text: `Final scores: ${ranked}`,
+        text: `Top score: ${maxScore} points`,
       },
     };
   }
@@ -845,7 +839,7 @@ export function summary(v: NPATView): ViewSummary {
     const toAct = Array.from({ length: v.n }, (_, i) => i).filter((i) => !v.submitted[i]);
     let status = `Round ${v.round + 1} of ${v.totalRounds} · Letter ${v.letter}`;
     if (v.stopper !== null) {
-      status += ` · P${v.stopper} called STOP!`;
+      status += ' · STOP called!';
     }
     return {
       toAct,
@@ -867,6 +861,8 @@ export function summary(v: NPATView): ViewSummary {
       scores: v.scores,
       status: `Vote: is "${ch.word}" a valid ${CATEGORY_LABELS[ch.category]}?`,
       outcome: null,
+    // Grading needs nothing from you unless there is a challenge to vote on.
+    quiet: v.activeChallenge === null,
     };
   }
 

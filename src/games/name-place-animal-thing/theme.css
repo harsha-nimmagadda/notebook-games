@@ -323,3 +323,14 @@ html[data-game="name-place-animal-thing"] .npat-report-who b { font-family: var(
 html[data-game="name-place-animal-thing"] .npat-report-who span { font-size: .85rem; color: #4a4034; }
 html[data-game="name-place-animal-thing"] .npat-grade { flex: none; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center; border: 3px solid var(--red); border-radius: 50%; color: var(--red); font-family: var(--marker); font-size: 1.4rem; transform: rotate(-8deg); }
 html[data-game="name-place-animal-thing"] .npat-report p { margin: 6px 0 0; font-size: .8rem; color: #4a4034; text-align: center; }
+
+/* Phones: the STOP hint gets its own line instead of a one-word-wide column beside the buttons. */
+@media (max-width: 480px) {
+  html[data-game="name-place-animal-thing"] .npat-hint { flex: 1 0 100%; text-align: right; }
+}
+@media (max-width: 480px) {
+  /* "STOP: <name>" gets its own line so the name is readable and the header keeps its shape. */
+  html[data-game="name-place-animal-thing"] .npat-header-bar { flex-wrap: wrap; }
+  html[data-game="name-place-animal-thing"] .npat-head-mid { flex: 1 0 45%; }
+  html[data-game="name-place-animal-thing"] .npat-stopped-by { order: 9; max-width: 100%; margin: 2px auto 4px; transform: rotate(-2deg); }
+}
