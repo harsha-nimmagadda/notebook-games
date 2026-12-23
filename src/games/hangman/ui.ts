@@ -5,20 +5,45 @@ import {
   CHALK_HAND_FONT,
   CHALK_PINK,
   CHALK_WHITE,
+  CHALK_YELLOW,
   ChalkFinishedLayer,
   ChalkGlyphCache,
   chalkCircle,
   chalkColor,
   chalkDot,
+  chalkFlourish,
   chalkLine,
+  chalkStar,
   drawCachedChalkLetter,
+  drawChalkEraser,
   drawChalkboardStatic,
   getBoardMetrics,
 } from './chalk';
 import type { HangmanAction, HangmanSettings, HangmanView } from './engine';
+import { sounds } from './sounds';
 import { validateSecret, WORDS } from './words';
 
-const STROKE_DRAW_MS = 250;
+const REDUCED = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+const STROKE_DRAW_MS = REDUCED ? 0 : 320;
+const LETTER_STAGGER_MS = REDUCED ? 0 : 90;
+const LETTER_POP_MS = REDUCED ? 0 : 200;
+const FLOURISH_MS = REDUCED ? 0 : 480;
+const STARS_MS = REDUCED ? 0 : 950;
+const WIPE_DELAY_MS = REDUCED ? 0 : 1450;
+const WIPE_DUR_MS = REDUCED ? 0 : 1150;
+const MAX_DUST = 64;
+
+interface DustParticle {
+  active: boolean;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  color: string;
+  born: number;
+  life: number;
+}
 
 export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<HangmanView> {
   let view: HangmanView | null = null;
@@ -28,6 +53,48 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
   let fontGen = 0;
 
   const strokeAt = new Map<number, number>();
+  const charAt = new Map<number, number>();
+  let solveAt = 0;
+  let wipeAt = 0;
+  let lastDrawNow = 0;
+  let lastEmitAt = 0;
+  const timers: number[] = [];
+  const dustPool: DustParticle[] = Array.from({ length: MAX_DUST }, () => ({
+    active: false,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r: 1.5,
+    color: CHALK_WHITE,
+    born: 0,
+    life: 400,
+  }));
+  let dustCursor = 0;
+
+  const spawnDust = (x: number, y: number, color: string, count: number, now: number, spread = 28) => {
+    if (REDUCED) return;
+    for (let i = 0; i < count; i++) {
+      const p = dustPool[dustCursor]!;
+      dustCursor = (dustCursor + 1) % MAX_DUST;
+      p.active = true;
+      p.x = x + (Math.random() - 0.5) * 6;
+      p.y = y + (Math.random() - 0.5) * 6;
+      p.vx = (Math.random() - 0.5) * spread * 2;
+      p.vy = 10 + Math.random() * 26;
+      p.r = 1 + Math.random() * 1.9;
+      p.color = color;
+      p.born = now;
+      p.life = 320 + Math.random() * 240;
+    }
+  };
+
+  const clearTimers = () => {
+    while (timers.length > 0) {
+      clearTimeout(timers.pop());
+    }
+  };
+
   const glyphCache = new ChalkGlyphCache();
   const finishedLayer = new ChalkFinishedLayer();
 
@@ -94,7 +161,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     };
   };
 
-  // Draws one gallows/figure part (0..9)
+  // Draws one gallows/figure part (0..9) and returns its active stroke tip
   const drawPart = (
     g: CanvasRenderingContext2D,
     gx: number,
@@ -105,7 +172,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     color: string,
     prog: number,
     v: HangmanView,
-  ) => {
+  ): { x: number; y: number } => {
     const baseLineY = gy + gh * 0.92;
     const postX = gx + gw * 0.28;
     const postTopY = gy + gh * 0.08;
@@ -124,9 +191,11 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     const legDy = gh * 0.16;
     const strokeW = Math.max(2.4, Math.min(3.8, Math.min(gw, gh) * 0.017));
 
+    let tip = { x: ropeX, y: headCenterY };
+
     switch (partIdx) {
       case 0: // Base & braces
-        chalkLine(g, gx + gw * 0.06, baseLineY, gx + gw * 0.54, baseLineY, {
+        tip = chalkLine(g, gx + gw * 0.06, baseLineY, gx + gw * 0.54, baseLineY, {
           color,
           width: strokeW * 1.15,
           seed: 10,
@@ -146,7 +215,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         });
         break;
       case 1: // Upright post
-        chalkLine(g, postX, baseLineY, postX, postTopY, {
+        tip = chalkLine(g, postX, baseLineY, postX, postTopY, {
           color,
           width: strokeW * 1.2,
           seed: 20,
@@ -154,7 +223,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         });
         break;
       case 2: // Top beam & strut
-        chalkLine(g, postX - gw * 0.04, postTopY, beamRightX, postTopY, {
+        tip = chalkLine(g, postX - gw * 0.04, postTopY, beamRightX, postTopY, {
           color,
           width: strokeW * 1.15,
           seed: 30,
@@ -168,7 +237,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         });
         break;
       case 3: // Rope
-        chalkLine(g, ropeX, postTopY, ropeX, ropeBottomY, {
+        tip = chalkLine(g, ropeX, postTopY, ropeX, ropeBottomY, {
           color,
           width: strokeW * 0.9,
           seed: 40,
@@ -176,7 +245,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         });
         break;
       case 4: // Head (gentle cartoonish expression)
-        chalkCircle(g, ropeX, headCenterY, r, { color, width: strokeW, seed: 50, progress: prog });
+        tip = chalkCircle(g, ropeX, headCenterY, r, { color, width: strokeW, seed: 50, progress: prog });
         if (v.strokes >= v.maxStrokes && prog > 0.85) {
           // Cartoonish dizzy/wince eyes (kid-friendly, nothing gory)
           chalkCircle(g, ropeX - r * 0.34, headCenterY - r * 0.1, r * 0.13, { color: CHALK_WHITE, width: 1.4, seed: 51 });
@@ -204,16 +273,26 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         }
         break;
       case 5: // Torso
-        chalkLine(g, ropeX, torsoTopY, ropeX, torsoBottomY, { color, width: strokeW, seed: 60, progress: prog });
+        tip = chalkLine(g, ropeX, torsoTopY, ropeX, torsoBottomY, { color, width: strokeW, seed: 60, progress: prog });
         break;
       case 6: // Left arm
-        chalkLine(g, ropeX, armY, ropeX - armDx, armY + armDy, { color, width: strokeW * 0.95, seed: 70, progress: prog });
+        tip = chalkLine(g, ropeX, armY, ropeX - armDx, armY + armDy, {
+          color,
+          width: strokeW * 0.95,
+          seed: 70,
+          progress: prog,
+        });
         break;
       case 7: // Right arm
-        chalkLine(g, ropeX, armY, ropeX + armDx, armY + armDy, { color, width: strokeW * 0.95, seed: 80, progress: prog });
+        tip = chalkLine(g, ropeX, armY, ropeX + armDx, armY + armDy, {
+          color,
+          width: strokeW * 0.95,
+          seed: 80,
+          progress: prog,
+        });
         break;
       case 8: // Left leg
-        chalkLine(g, ropeX, torsoBottomY, ropeX - legDx, torsoBottomY + legDy, {
+        tip = chalkLine(g, ropeX, torsoBottomY, ropeX - legDx, torsoBottomY + legDy, {
           color,
           width: strokeW * 0.95,
           seed: 90,
@@ -221,7 +300,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         });
         break;
       case 9: // Right leg
-        chalkLine(g, ropeX, torsoBottomY, ropeX + legDx, torsoBottomY + legDy, {
+        tip = chalkLine(g, ropeX, torsoBottomY, ropeX + legDx, torsoBottomY + legDy, {
           color,
           width: strokeW * 0.95,
           seed: 100,
@@ -229,6 +308,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         });
         break;
     }
+    return tip;
   };
 
   /** Computes word-wrapped lines and letter box sizing so words up to 24 chars wrap at spaces cleanly at 360px. */
@@ -277,26 +357,35 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     return { lines: bestLines, letterW, letterGap, wordGap, lineHeight };
   };
 
-  const drawWordBlanksAndLetters = (
-    g: CanvasRenderingContext2D,
-    wx: number,
-    wy: number,
-    ww: number,
-    wh: number,
-    v: HangmanView,
-  ) => {
-    const wordOrPattern = v.word ?? v.pattern;
-    if (!wordOrPattern) return;
+  interface WordCellPos {
+    idx: number;
+    ch: string;
+    x: number;
+    y: number;
+    isGuessed: boolean;
+    isRevealedAnswer: boolean;
+    color: string;
+  }
 
+  const computeWordSlots = (wx: number, wy: number, ww: number, wh: number, v: HangmanView) => {
+    const wordOrPattern = v.word ?? v.pattern;
+    if (!wordOrPattern) {
+      return { slots: [] as WordCellPos[], letterW: 24, minX: wx, maxX: wx, topY: wy, bottomY: wy };
+    }
     const { lines, letterW, letterGap, wordGap, lineHeight } = layoutWordLines(wordOrPattern, ww, wh);
     const totalLinesH = lines.length * lineHeight;
     const startY = wy + (wh - totalLinesH) / 2 + letterW * 0.92;
 
-    // Map each revealed letter to its guesser's chalk colour
     const letterSeat = new Map<string, Seat>();
     for (const lg of v.letterGuesses) {
       letterSeat.set(lg.letter, lg.seat);
     }
+
+    const slots: WordCellPos[] = [];
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let topY = Infinity;
+    let bottomY = -Infinity;
 
     let charGlobalIdx = 0;
     for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
@@ -315,39 +404,28 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
           const patternCh = v.pattern[charGlobalIdx] ?? '_';
           const isGuessed = patternCh !== '_' && patternCh !== ' ';
           const isRevealedAnswer = !isGuessed && v.word !== null && ch !== ' ';
+          const seat = letterSeat.get(ch);
+          const color = isGuessed
+            ? seat !== undefined
+              ? chalkColor(seat)
+              : CHALK_WHITE
+            : isRevealedAnswer
+              ? CHALK_PINK
+              : CHALK_WHITE;
 
-          // Chalk underscore blank
-          chalkLine(g, curX, curY, curX + letterW, curY, {
-            color: CHALK_WHITE,
-            width: Math.max(2, letterW * 0.1),
-            wobble: 0.7,
-            seed: charGlobalIdx * 3 + 5,
-            alpha: 0.88,
+          slots.push({
+            idx: charGlobalIdx,
+            ch,
+            x: curX,
+            y: curY,
+            isGuessed,
+            isRevealedAnswer,
+            color,
           });
-
-          if (isGuessed) {
-            const seat = letterSeat.get(ch);
-            const col = seat !== undefined ? chalkColor(seat) : CHALK_WHITE;
-            drawCachedChalkLetter(g, glyphCache, {
-              letter: ch,
-              color: col,
-              cx: curX + letterW / 2,
-              cy: curY - letterW * 0.46,
-              size: letterW * 0.96,
-              seed: charGlobalIdx * 7 + 1,
-              font: CHALK_DISPLAY_FONT,
-            });
-          } else if (isRevealedAnswer) {
-            drawCachedChalkLetter(g, glyphCache, {
-              letter: ch,
-              color: CHALK_PINK,
-              cx: curX + letterW / 2,
-              cy: curY - letterW * 0.46,
-              size: letterW * 0.96,
-              seed: charGlobalIdx * 7 + 1,
-              font: CHALK_DISPLAY_FONT,
-            });
-          }
+          minX = Math.min(minX, curX);
+          maxX = Math.max(maxX, curX + letterW);
+          topY = Math.min(topY, curY - letterW);
+          bottomY = Math.max(bottomY, curY);
 
           curX += letterW + letterGap;
           charGlobalIdx++;
@@ -356,6 +434,8 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         charGlobalIdx++;
       }
     }
+
+    return { slots, letterW, minX, maxX, topY, bottomY };
   };
 
   const drawStatic = (g: CanvasRenderingContext2D, w: number, h: number) => {
@@ -365,8 +445,10 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
   const draw = (g: CanvasRenderingContext2D, w: number, h: number, now: number) => {
     const v = view;
     if (!v) return;
-    const { gallows, word } = boardRegions(w, h);
+    const { m, gallows, word } = boardRegions(w, h);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dt = lastDrawNow > 0 ? Math.min(0.05, Math.max(0, (now - lastDrawNow) / 1000)) : 0.016;
+    lastDrawNow = now;
 
     const strokeSeats: Seat[] = [];
     for (const sh of v.strokeHistory) {
@@ -393,6 +475,26 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       }
     }
 
+    // Partition word letters into finished (baked into cache) and animating
+    const wordLayout = computeWordSlots(word.x, word.y, word.w, word.h, v);
+    const animatingSlots: { slot: WordCellPos; scale: number; alpha: number }[] = [];
+    let finishedLettersSig = '';
+    for (const slot of wordLayout.slots) {
+      if (!slot.isGuessed && !slot.isRevealedAnswer) continue;
+      const startT = charAt.get(slot.idx) ?? 0;
+      if (LETTER_POP_MS <= 0 || startT === 0) {
+        finishedLettersSig += `${slot.idx},`;
+      } else if (now < startT) {
+        continue; // Waiting for turn in stagger
+      } else if (now - startT < LETTER_POP_MS) {
+        const t = (now - startT) / LETTER_POP_MS;
+        const scale = t < 0.65 ? 0.65 + (t / 0.65) * 0.48 : 1.13 - ((t - 0.65) / 0.35) * 0.13;
+        animatingSlots.push({ slot, scale, alpha: Math.min(1, t * 2) });
+      } else {
+        finishedLettersSig += `${slot.idx},`;
+      }
+    }
+
     const cacheKey = [
       v.round,
       v.maxStrokes,
@@ -400,6 +502,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       v.pattern,
       v.word ?? '',
       finishedCount,
+      finishedLettersSig,
       strokeSeats.slice(0, v.strokes).join(','),
       v.letterGuesses.map((lg) => `${lg.letter}${lg.seat}`).join(','),
       fontGen,
@@ -417,11 +520,150 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
         const seat = strokeSeats[s] ?? 0;
         drawPart(fg, gallows.x, gallows.y, gallows.w, gallows.h, partIdx, chalkColor(seat), 1, v);
       }
-      drawWordBlanksAndLetters(fg, word.x, word.y, word.w, word.h, v);
+      for (const slot of wordLayout.slots) {
+        chalkLine(fg, slot.x, slot.y, slot.x + wordLayout.letterW, slot.y, {
+          color: CHALK_WHITE,
+          width: Math.max(2, wordLayout.letterW * 0.1),
+          wobble: 0.7,
+          seed: slot.idx * 3 + 5,
+          alpha: 0.88,
+        });
+        if (!slot.isGuessed && !slot.isRevealedAnswer) continue;
+        const startT = charAt.get(slot.idx) ?? 0;
+        if (LETTER_POP_MS > 0 && startT > 0 && now - startT < LETTER_POP_MS) continue;
+        drawCachedChalkLetter(fg, glyphCache, {
+          letter: slot.ch,
+          color: slot.color,
+          cx: slot.x + wordLayout.letterW / 2,
+          cy: slot.y - wordLayout.letterW * 0.46,
+          size: wordLayout.letterW * 0.96,
+          seed: slot.idx * 7 + 1,
+          font: CHALK_DISPLAY_FONT,
+        });
+      }
     });
 
+    // Draw actively animating gallows/figure strokes + emit dust along tip
     for (const st of activeStrokes) {
-      drawPart(g, gallows.x, gallows.y, gallows.w, gallows.h, st.partIdx, st.color, st.prog, v);
+      const tip = drawPart(g, gallows.x, gallows.y, gallows.w, gallows.h, st.partIdx, st.color, st.prog, v);
+      if (now - lastEmitAt > 32) {
+        spawnDust(tip.x, tip.y, st.color, 2, now, 22);
+        lastEmitAt = now;
+      }
+    }
+
+    // Draw actively popping letters in turn
+    for (const item of animatingSlots) {
+      const { slot, scale, alpha } = item;
+      drawCachedChalkLetter(g, glyphCache, {
+        letter: slot.ch,
+        color: slot.color,
+        cx: slot.x + wordLayout.letterW / 2,
+        cy: slot.y - wordLayout.letterW * 0.46,
+        size: wordLayout.letterW * 0.96,
+        seed: slot.idx * 7 + 1,
+        font: CHALK_DISPLAY_FONT,
+        scale,
+        alpha,
+      });
+    }
+
+    // Solving flourish & twinkling chalk stars
+    if (v.phase === 'reveal' && v.revealReason === 'solved' && wordLayout.slots.length > 0) {
+      const fProg = solveAt > 0 && FLOURISH_MS > 0 ? progress(now, solveAt, FLOURISH_MS) : 1;
+      chalkFlourish(g, wordLayout.minX - 6, wordLayout.bottomY + 8, wordLayout.maxX + 6, fProg, CHALK_YELLOW, 707);
+
+      const cx = (wordLayout.minX + wordLayout.maxX) / 2;
+      const starPts = [
+        { x: wordLayout.minX - 10, y: wordLayout.topY + 4, r: 9 },
+        { x: wordLayout.maxX + 12, y: wordLayout.topY + 6, r: 10 },
+        { x: cx - 26, y: wordLayout.topY - 6, r: 7 },
+        { x: cx + 28, y: wordLayout.bottomY + 14, r: 7 },
+        { x: wordLayout.maxX + 6, y: wordLayout.bottomY + 10, r: 8 },
+      ];
+      for (let i = 0; i < starPts.length; i++) {
+        const sp = starPts[i]!;
+        const sx = Math.max(m.slateX + 10, Math.min(m.slateX + m.slateW - 10, sp.x));
+        const sy = Math.max(m.slateY + 10, Math.min(m.slateY + m.slateH - 10, sp.y));
+        let sc = 1;
+        let alpha = 0.85;
+        if (solveAt > 0 && STARS_MS > 0) {
+          const stStart = solveAt + 90 + i * 75;
+          if (now < stStart) continue;
+          const q = Math.min(1, (now - stStart) / 420);
+          sc = q < 0.5 ? (q / 0.5) * 1.25 : 1.25 - ((q - 0.5) / 0.5) * 0.25;
+          alpha = Math.min(0.92, q * 1.2);
+        }
+        chalkStar(g, sx, sy, sp.r, i % 2 === 0 ? CHALK_YELLOW : CHALK_WHITE, i * 19 + 3, sc, alpha);
+      }
+    }
+
+    // Completed figure eraser wipe across the slate before the next round
+    if (v.phase === 'reveal' && v.revealReason === 'hanged' && wipeAt > 0 && WIPE_DUR_MS > 0 && now >= wipeAt) {
+      const wt = Math.min(1, (now - wipeAt) / WIPE_DUR_MS);
+      const passes = 4;
+      const totalSweeps = passes;
+      const rawSweep = wt * totalSweeps;
+      const passIdx = Math.min(passes - 1, Math.floor(rawSweep));
+      const passFrac = rawSweep - passIdx;
+      const passH = m.slateH / passes;
+
+      g.save();
+      g.beginPath();
+      g.rect(m.slateX, m.slateY, m.slateW, m.slateH);
+      g.clip();
+
+      // Wiped rows behind the eraser
+      g.fillStyle = 'rgba(37, 66, 54, 0.86)';
+      for (let p = 0; p < passIdx; p++) {
+        g.fillRect(m.slateX, m.slateY + p * passH - 4, m.slateW, passH + 8);
+      }
+      // Active wiping band
+      const even = passIdx % 2 === 0;
+      const curBandY = m.slateY + passIdx * passH;
+      const curX = even ? m.slateX + passFrac * m.slateW : m.slateX + (1 - passFrac) * m.slateW;
+      if (even) {
+        g.fillRect(m.slateX, curBandY - 4, curX - m.slateX, passH + 10);
+      } else {
+        g.fillRect(curX, curBandY - 4, m.slateX + m.slateW - curX, passH + 10);
+      }
+      // Chalky wipe streak along eraser edge
+      g.fillStyle = 'rgba(244, 241, 232, 0.09)';
+      g.fillRect(m.slateX, curBandY + passH * 0.35, m.slateW, 4);
+
+      if (wt < 0.99) {
+        const ey = curBandY + passH * 0.5;
+        drawChalkEraser(g, curX, ey, 50, 22, even ? -0.14 : 0.14);
+        if (now - lastEmitAt > 40) {
+          spawnDust(curX, ey + 6, CHALK_WHITE, 2, now, 34);
+          lastEmitAt = now;
+        }
+      }
+      g.restore();
+    }
+
+    // Update and draw chalk dust particles
+    if (!REDUCED) {
+      g.save();
+      for (let i = 0; i < MAX_DUST; i++) {
+        const p = dustPool[i]!;
+        if (!p.active) continue;
+        const age = now - p.born;
+        if (age >= p.life) {
+          p.active = false;
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 28 * dt;
+        const a = (1 - age / p.life) * 0.72;
+        g.globalAlpha = a;
+        g.fillStyle = p.color;
+        g.beginPath();
+        g.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
     }
   };
 
@@ -510,7 +752,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     errDiv.textContent = '';
     wordInput.value = '';
     catInput.value = '';
-    ctx.sound('pen');
+    sounds.chalkClick();
     ctx.act({ type: 'setWord', word: res.word!, category: res.category });
   };
 
@@ -604,7 +846,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       btn.onclick = () => {
         if (!view || view.phase !== 'guessing' || !canAct || viewer === null || viewer !== view.currentGuesser) return;
         if (view.guessedLetters.includes(letter)) return;
-        ctx.sound('pen');
+        sounds.chalkClick();
         ctx.act({ type: 'guessLetter', letter });
       };
 
@@ -635,7 +877,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     if (!view || view.phase !== 'guessing' || !canAct || viewer === null || viewer !== view.currentGuesser) return;
     const val = solveInput.value.trim();
     if (val) {
-      ctx.sound('pen');
+      sounds.chalkClick();
       ctx.act({ type: 'solve', solution: val });
       solveInput.value = '';
     }
@@ -766,7 +1008,7 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
     }
     const key = e.key.toUpperCase();
     if (/^[A-Z]$/.test(key) && !view.guessedLetters.includes(key)) {
-      ctx.sound('pen');
+      sounds.chalkClick();
       ctx.act({ type: 'guessLetter', letter: key });
     }
   };
@@ -779,24 +1021,78 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       const fresh = !prev || prev.round !== v.round || v.moves < prev.moves;
 
       if (fresh) {
+        clearTimers();
         strokeAt.clear();
+        charAt.clear();
+        solveAt = 0;
+        wipeAt = 0;
+        for (const p of dustPool) p.active = false;
       }
+
+      let animMs = 0;
 
       for (let s = 0; s < v.strokes; s++) {
         if (!strokeAt.has(s)) {
           strokeAt.set(s, fresh ? 0 : now);
+          if (!fresh && STROKE_DRAW_MS > 0) {
+            animMs = Math.max(animMs, STROKE_DRAW_MS + 420);
+          }
         }
       }
 
+      // Stagger newly revealed letters into each blank in turn
+      const displayStr = v.word ?? v.pattern;
+      const newlyRevealed: number[] = [];
+      for (let i = 0; i < displayStr.length; i++) {
+        const ch = displayStr[i]!;
+        if (ch === ' ') continue;
+        const isPatternRevealed = v.pattern[i] !== undefined && v.pattern[i] !== '_' && v.pattern[i] !== ' ';
+        const isEndReveal = v.phase === 'reveal' && v.word !== null && prev?.phase !== 'reveal';
+        const isSetterPreview = !isPatternRevealed && v.phase !== 'reveal' && v.word !== null;
+
+        if (isSetterPreview) {
+          if (!charAt.has(i)) charAt.set(i, 0);
+        } else if ((isPatternRevealed || isEndReveal) && !charAt.has(i)) {
+          if (fresh) {
+            charAt.set(i, 0);
+          } else {
+            newlyRevealed.push(i);
+          }
+        }
+      }
+
+      if (newlyRevealed.length > 0 && !fresh) {
+        newlyRevealed.forEach((idx, k) => {
+          const t = now + k * LETTER_STAGGER_MS;
+          charAt.set(idx, t);
+          timers.push(window.setTimeout(() => sounds.chalkTap(k), k * LETTER_STAGGER_MS));
+        });
+        const lastLetterEnd = (newlyRevealed.length - 1) * LETTER_STAGGER_MS + LETTER_POP_MS;
+        animMs = Math.max(animMs, lastLetterEnd);
+      }
+
       if (!fresh && prev && v.moves > prev.moves) {
-        if (v.phase === 'reveal') {
-          ctx.sound(v.revealReason === 'solved' ? 'win' : 'lose');
-        } else if (v.strokes > prev.strokes) {
-          ctx.sound('miss');
-        } else if (v.scores.some((sc, i) => sc > (prev.scores[i] ?? 0))) {
-          ctx.sound('hit');
-        } else {
-          ctx.sound('pen');
+        if (v.strokes > prev.strokes) {
+          sounds.chalkScreech();
+          try {
+            navigator.vibrate?.(20);
+          } catch {
+            /* not supported */
+          }
+        }
+        if (v.phase === 'reveal' && prev.phase !== 'reveal') {
+          if (v.revealReason === 'solved') {
+            const delay = Math.max(0, (newlyRevealed.length - 1) * LETTER_STAGGER_MS) + (REDUCED ? 0 : 120);
+            solveAt = now + delay;
+            timers.push(window.setTimeout(() => sounds.flourish(), delay));
+            animMs = Math.max(animMs, delay + Math.max(FLOURISH_MS, STARS_MS));
+          } else if (v.revealReason === 'hanged') {
+            if (!REDUCED && WIPE_DUR_MS > 0) {
+              wipeAt = now + WIPE_DELAY_MS;
+              timers.push(window.setTimeout(() => sounds.eraserWipe(), WIPE_DELAY_MS));
+              animMs = Math.max(animMs, WIPE_DELAY_MS + WIPE_DUR_MS + 120);
+            }
+          }
         }
       }
 
@@ -822,10 +1118,12 @@ export function createUI(ctx: UICtx<HangmanAction, HangmanSettings>): GameUI<Han
       }
 
       syncControls(v, fresh);
-      pc.animate(STROKE_DRAW_MS + 80);
+      if (REDUCED || fresh || animMs <= 0) pc.redraw();
+      else pc.animate(animMs + 60);
     },
     destroy() {
       gone = true;
+      clearTimers();
       window.removeEventListener('keydown', onKeyDown);
       glyphCache.clear();
       finishedLayer.dispose();
